@@ -1,5 +1,8 @@
 import type { Ctx } from './context';
-import { auth, users, settings } from './services/auth';
+import { auth as authBase, users, settings } from './services/auth';
+
+/** logout is handled by the host; declared here so the client is typed. */
+const auth = { ...authBase, logout: (_ctx: Ctx) => true };
 import { properties, units, owners, tenants, leases } from './services/rentals';
 import { listings, applicants, renewals } from './services/leasing';
 import { ownershipAccounts, associationOwners, violations } from './services/associations';

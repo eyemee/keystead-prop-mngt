@@ -69,7 +69,7 @@ function postRecurring(ctx: Ctx, r: any, date: string): boolean {
 function assessLateFees(ctx: Ctx, t: string): number {
   if (!getSetting(ctx, 'late_fee_enabled', true)) return 0;
   const grace = Number(getSetting(ctx, 'late_fee_grace_days', 5));
-  const type = getSetting(ctx, 'late_fee_type', 'Flat');
+  const type = getSetting<string>(ctx, 'late_fee_type', 'Flat');
   const flat = Number(getSetting(ctx, 'late_fee_amount', 5000));
   const pct = Number(getSetting(ctx, 'late_fee_percent', 5));
   const max = Number(getSetting(ctx, 'late_fee_max_cents', 0));

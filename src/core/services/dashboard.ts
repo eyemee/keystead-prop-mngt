@@ -100,7 +100,7 @@ export const dashboard = {
       const c = collections.find((x) => x.m === m);
       // occupancy at month end
       const me = addMonths(m + '-01', 1);
-      const units = ctx.db.value<number>(`SELECT COUNT(*) FROM units u JOIN properties p ON p.id=u.property_id WHERE p.category<>'Association' AND u.created_at<? ${pid ? 'AND p.id=?' : ''}`, pid ? [me, pid] : [me]);
+      const units = ctx.db.value<number>(`SELECT COUNT(*) FROM units u JOIN properties p ON p.id=u.property_id WHERE p.category<>'Association' AND u.is_active=1 ${pid ? 'AND p.id=?' : ''}`, pid ? [pid] : []);
       const occ = ctx.db.value<number>(
         `SELECT COUNT(DISTINCT u.id) FROM units u JOIN properties p ON p.id=u.property_id JOIN leases l ON l.unit_id=u.id WHERE p.category<>'Association' AND l.status<>'Draft' AND l.start_date<? AND COALESCE(l.move_out_date,'9999-12-31')>=? ${pid ? 'AND p.id=?' : ''}`,
         pid ? [me, addDays(me, -1), pid] : [me, addDays(me, -1)],

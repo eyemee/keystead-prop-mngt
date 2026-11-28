@@ -146,7 +146,7 @@ export const units = {
     const listing = ctx.db.get('SELECT * FROM listings WHERE unit_id=?', [id]);
     const workOrders = ctx.db.all(`SELECT w.*, ${NAME_SQL('v')} vendor_name FROM work_orders w LEFT JOIN vendors v ON v.id=w.vendor_id WHERE w.unit_id=? ORDER BY w.created_at DESC LIMIT 50`, [id]);
     const tasks = ctx.db.all('SELECT * FROM tasks WHERE unit_id=? ORDER BY created_at DESC LIMIT 50', [id]);
-    const appliances = [];
+    const appliances: any[] = [];
     return { unit, property, leases, listing, workOrders, tasks, appliances, currentLease: leases.find((l) => l.status === 'Active') ?? null };
   },
 
@@ -507,6 +507,6 @@ export function residentLedger(ctx: Ctx, ref: L.ResidentRef) {
   let bal = 0;
   return rows.map((r) => {
     if (!r.is_void) bal += r.ar_cents;
-    return { ...r, increase_cents: r.ar_cents > 0 ? r.ar_cents : 0, decrease_cents: r.ar_cents < 0 ? -r.ar_cents : 0, balance_cents: bal };
+    return { ...r, increase_cents: r.ar_cents > 0 ? r.ar_cents : null, decrease_cents: r.ar_cents < 0 ? -r.ar_cents : null, balance_cents: bal };
   });
 }

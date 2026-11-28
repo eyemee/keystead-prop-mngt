@@ -1,7 +1,7 @@
 import type { Database, SqlValue } from 'sql.js';
 
 export type Row = Record<string, any>;
-export type Params = SqlValue[] | Record<string, SqlValue>;
+export type Params = any[] | Record<string, any>;
 
 /**
  * Thin synchronous wrapper over a sql.js database. All amounts are stored as
@@ -12,7 +12,7 @@ export class DB {
   public dirty = false;
   constructor(public raw: Database) {}
 
-  all<T = Row>(sql: string, params: Params = []): T[] {
+  all<T = any>(sql: string, params: Params = []): T[] {
     const stmt = this.raw.prepare(sql);
     try {
       stmt.bind(normalize(params));
@@ -24,7 +24,7 @@ export class DB {
     }
   }
 
-  get<T = Row>(sql: string, params: Params = []): T | undefined {
+  get<T = any>(sql: string, params: Params = []): T | undefined {
     return this.all<T>(sql, params)[0];
   }
 
