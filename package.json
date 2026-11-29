@@ -18,7 +18,7 @@
     "dist:win": "npm run build && electron-builder --win --x64",
     "dist:win:portable": "npm run build && electron-builder --win portable --x64",
     "test:e2e": "vite build && (vite preview --port 4173 & sleep 3; node tests/e2e/smoke.mjs && node tests/e2e/flows.mjs; s=$?; kill %1; exit $s)",
-    "dev:electron": "npm run build:electron && KEYSTEAD_DEV_URL=http://localhost:5173 electron ."
+    "dev:electron": "npm run build:electron && node scripts/dev-electron.mjs"
   },
   "dependencies": {
     "nodemailer": "^6.9.16",
@@ -34,6 +34,7 @@
     "electron": "^33.2.1",
     "electron-builder": "^25.1.8",
     "esbuild": "^0.24.0",
+    "playwright": "^1.65.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-router-dom": "^6.28.0",
@@ -45,7 +46,7 @@
   "build": {
     "appId": "com.keystead.propertymanager",
     "productName": "Keystead Property Manager",
-    "copyright": "Copyright \u00a9 2026 Keystead",
+    "copyright": "Copyright © 2026 Keystead",
     "directories": {
       "output": "release",
       "buildResources": "build"
