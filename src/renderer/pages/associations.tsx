@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api';
+import { useRowActions } from '../components/row-actions';
 import { Async, Card, DataTable, Empty, KV, Money, PageHeader, Pills, Stat, StatusBadge, Tabs, useAction, useData } from '../components/ui';
 import { EntitySelect, FormModal } from '../components/forms';
 import { PropertyModal, UnitModal } from '../components/modals';
@@ -114,6 +115,7 @@ function OwnershipAccountModal({ propertyId, unitId, dues, onClose }: { property
 }
 
 export function OwnershipAccounts() {
+  const ra = useRowActions();
   const [status, setStatus] = useState('Active');
   const state = useData(() => api.ownershipAccounts.list({ status }), [status]);
   const nav = useNavigate();
@@ -122,7 +124,7 @@ export function OwnershipAccounts() {
       <PageHeader title="Ownership accounts" />
       <Card tight>
         <Async state={state}>
-          {(rows) => <DataTable exportName="ownership-accounts" rows={rows} onRowClick={(r) => nav(`/associations/accounts/${r.id}`)} toolbar={<Pills options={['Active', 'Past', 'All']} value={status} onChange={setStatus} />} columns={[
+          {(rows) => <DataTable rowMenu={(r: any) => [{ label: 'Receive payment', onClick: () => ra.open('payment', { ownership_account_id: r.id }) }, { label: 'Post charge', onClick: () => ra.open('charge', { ownership_account_id: r.id }) }, { label: 'Issue credit', onClick: () => ra.open('credit', { ownership_account_id: r.id }) }]} exportName="ownership-accounts" rows={rows} onRowClick={(r) => nav(`/associations/accounts/${r.id}`)} toolbar={<Pills options={['Active', 'Past', 'All']} value={status} onChange={setStatus} />} columns={[
             { key: 'unit', label: 'Unit', value: (r) => `${r.property_name} - ${r.unit_number}` }, { key: 'owner_names', label: 'Owners' },
             { key: 'status', label: 'Status', render: (r) => <StatusBadge status={r.status} /> }, { key: 'date_of_purchase', label: 'Purchased', type: 'date' },
             { key: 'dues_cents', label: 'Dues', type: 'money' }, { key: 'balance_cents', label: 'Balance', type: 'money', render: (r) => <Money cents={r.balance_cents} tone /> },
@@ -188,6 +190,7 @@ export function OwnershipAccountDetail() {
 }
 
 export function AssociationOwners() {
+  const ra = useRowActions();
   const state = useData(() => api.associationOwners.list({}), []);
   const nav = useNavigate();
   return (
@@ -195,7 +198,7 @@ export function AssociationOwners() {
       <PageHeader title="Association owners" />
       <Card tight>
         <Async state={state}>
-          {(rows) => <DataTable exportName="association-owners" rows={rows} rowKey="ownership_account_id" onRowClick={(r) => nav(`/associations/accounts/${r.ownership_account_id}`)} columns={[
+          {(rows) => <DataTable rowMenu={(r: any) => [{ label: 'Receive payment', onClick: () => ra.open('payment', { ownership_account_id: r.ownership_account_id }) }, { label: 'Post charge', onClick: () => ra.open('charge', { ownership_account_id: r.ownership_account_id }) }]} exportName="association-owners" rows={rows} rowKey="ownership_account_id" onRowClick={(r) => nav(`/associations/accounts/${r.ownership_account_id}`)} columns={[
             { key: 'name', label: 'Name', render: (r) => <b>{r.name}</b> }, { key: 'unit', label: 'Unit', value: (r) => `${r.property_name} - ${r.unit_number}` },
             { key: 'email', label: 'Email' }, { key: 'phone', label: 'Phone' }, { key: 'board_position', label: 'Board', value: (r) => (r.is_board_member ? r.board_position || 'Member' : '') },
             { key: 'account_status', label: 'Status', render: (r) => <StatusBadge status={r.account_status} /> }, { key: 'balance_cents', label: 'Balance', type: 'money' },
@@ -231,13 +234,14 @@ export function Violations({ kind }: { kind: 'Violation' | 'Architectural reques
 }
 
 function ViolationsTable({ kind, propertyId }: { kind?: string; propertyId?: number }) {
+  const ra = useRowActions();
   const [status, setStatus] = useState('All');
   const state = useData(() => api.violations.list({ kind, status, property_id: propertyId }), [kind, status, propertyId]);
   const [edit, setEdit] = useState<any>(null);
   return (
     <Card tight>
       <Async state={state}>
-        {(rows) => <DataTable exportName="violations" rows={rows} onRowClick={setEdit} toolbar={<Pills options={['All', ...(kind === 'Architectural request' ? ARCH_STATUSES : VIOLATION_STATUSES)]} value={status} onChange={setStatus} />} empty={<Empty icon="alert" title="Nothing recorded" />} columns={[
+        {(rows) => <DataTable rowMenu={(r: any) => [{ label: 'Delete', danger: true, onClick: () => ra.ask(`Delete "${r.title}"?`, () => api.violations.remove(r.id), 'Deleted') }]} openLabel="Edit" exportName="violations" rows={rows} onRowClick={setEdit} toolbar={<Pills options={['All', ...(kind === 'Architectural request' ? ARCH_STATUSES : VIOLATION_STATUSES)]} value={status} onChange={setStatus} />} empty={<Empty icon="alert" title="Nothing recorded" />} columns={[
           { key: 'title', label: 'Title', render: (r) => <><b>{r.title}</b><div className="small muted">{r.category}</div></> },
           ...(kind ? [] : [{ key: 'kind', label: 'Type' }]),
           { key: 'unit', label: 'Unit', value: (r: any) => `${r.property_name}${r.unit_number ? ' - ' + r.unit_number : ''}` },

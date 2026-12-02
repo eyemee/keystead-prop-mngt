@@ -7,7 +7,7 @@ const PROPERTY_KEYS = ['name', 'category', 'subtype', 'address1', 'address2', 'c
 const UNIT_KEYS = ['property_id', 'unit_number', 'beds', 'baths', 'sqft', 'market_rent_cents', 'address1', 'description', 'features', 'is_active'];
 const OWNER_KEYS = ['first_name', 'last_name', 'company_name', 'is_company', 'email', 'alt_email', 'phone', 'alt_phone', 'address1', 'address2', 'city', 'state', 'zip', 'country', 'tax_id', 'management_agreement_start', 'management_agreement_end', 'notes'];
 export const CONTACT_KEYS = ['kind', 'first_name', 'last_name', 'company_name', 'email', 'alt_email', 'phone', 'alt_phone', 'address1', 'address2', 'city', 'state', 'zip', 'date_of_birth', 'ssn_last4', 'emergency_name', 'emergency_phone', 'vehicles', 'pets', 'notes'];
-const LEASE_KEYS = ['unit_id', 'lease_type', 'status', 'start_date', 'end_date', 'rent_cents', 'rent_due_day', 'deposit_cents', 'notice_date', 'move_out_date', 'move_in_date', 'renewal_status', 'late_fee_exempt', 'signed', 'terms'];
+const LEASE_KEYS = ['unit_id', 'lease_type', 'status', 'start_date', 'end_date', 'rent_cents', 'rent_due_day', 'deposit_cents', 'notice_date', 'move_out_date', 'move_in_date', 'renewal_status', 'late_fee_exempt', 'signed', 'terms', 'insurance_required'];
 
 /** SQL fragment: the current (or upcoming) lease per unit. */
 const CURRENT_LEASE = `(SELECT id FROM leases WHERE unit_id=u.id AND status='Active' ORDER BY start_date DESC LIMIT 1)`;
@@ -358,7 +358,7 @@ export const leases = {
 
   update(ctx: Ctx, p: any) {
     const lease = requireRow(ctx, 'leases', p.id, 'Lease');
-    const keys = ['lease_type', 'end_date', 'rent_due_day', 'notice_date', 'late_fee_exempt', 'signed', 'terms', 'renewal_status', 'move_in_date', 'start_date', 'deposit_cents', 'rent_cents', 'unit_id'];
+    const keys = ['lease_type', 'end_date', 'rent_due_day', 'notice_date', 'late_fee_exempt', 'signed', 'terms', 'renewal_status', 'insurance_required', 'move_in_date', 'start_date', 'deposit_cents', 'rent_cents', 'unit_id'];
     if (lease.status !== 'Draft') keys.splice(keys.indexOf('start_date'), 1);
     save(ctx, 'leases', p, keys);
     if (lease.status !== 'Draft' && p.rent_cents !== undefined && p.rent_cents !== lease.rent_cents) {

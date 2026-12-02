@@ -10,6 +10,7 @@ const electronPath = require('electron'); // resolves to the Electron binary pat
 let server = null;
 let url = process.env.KEYSTEAD_DEV_URL;
 if (!url) {
+  process.env.KEYSTEAD_APP_ONLY = '1'; // Electron shows the app, not the landing page
   server = await createServer();
   await server.listen();
   server.printUrls();

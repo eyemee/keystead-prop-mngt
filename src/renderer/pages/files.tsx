@@ -19,13 +19,12 @@ export function FilesPage() {
       <PageHeader title="Files" sub="Every document stored in Keystead" actions={<button className="btn primary" disabled={busy} onClick={() => run(() => uploadFiles({ category: cat || 'Uncategorized' }), 'Upload complete')}><Icon name="upload" size={16} /> Upload files</button>} />
       <Card tight>
         <Async state={state}>
-          {(rows: any[]) => <DataTable exportName="files" rows={rows} toolbar={<Select value={cat} onChange={setCat} placeholder="All categories" options={settings.file_categories || []} />} empty={<Empty icon="folder" title="No files yet">Upload leases, insurance certificates, photos and more.</Empty>} columns={[
+          {(rows: any[]) => <DataTable exportName="files" rows={rows} rowMenu={(f: any) => [{ label: 'Open', onClick: () => run(() => openStoredFile(f.id)) }, { label: 'Edit details', onClick: () => setEdit(f) }, 'sep', { label: 'Delete file', danger: true, onClick: async () => { if (await confirm(`Delete ${f.title}?`, { danger: true, ok: 'Delete' })) run(() => api.files.remove(f.id), 'File deleted'); } }]} toolbar={<Select value={cat} onChange={setCat} placeholder="All categories" options={settings.file_categories || []} />} empty={<Empty icon="folder" title="No files yet">Upload leases, insurance certificates, photos and more.</Empty>} columns={[
             { key: 'title', label: 'Title', render: (f) => <button className="btn link" onClick={() => run(() => openStoredFile(f.id))}><Icon name="file" size={14} /> {f.title}</button> },
             { key: 'file_name', label: 'File name' }, { key: 'category', label: 'Category' },
             { key: 'entity_label', label: 'Linked to', value: (f) => (f.entity_type ? `${f.entity_type.replace('_', ' ')}: ${f.entity_label}` : '—') },
             { key: 'size_bytes', label: 'Size', value: (f) => f.size_bytes, render: (f) => fmtBytes(f.size_bytes) },
             { key: 'uploaded_by_name', label: 'Uploaded by' }, { key: 'created_at', label: 'Date', type: 'date' },
-            { key: 'x', label: '', sortable: false, render: (f) => <><button className="icon-btn" title="Edit" onClick={() => setEdit(f)}><Icon name="edit" size={16} /></button><button className="icon-btn" title="Delete" onClick={async () => { if (await confirm(`Delete ${f.title}?`, { danger: true, ok: 'Delete' })) run(() => api.files.remove(f.id), 'File deleted'); }}><Icon name="trash" size={16} /></button></> },
           ]} />}
         </Async>
       </Card>

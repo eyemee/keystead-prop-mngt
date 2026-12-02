@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api';
+import { useRowActions } from '../components/row-actions';
 import { Async, Badge, Card, DataTable, Empty, KV, Money, PageHeader, Pills, Select, Stat, StatusBadge, useAction, useConfirm, useData } from '../components/ui';
 import { FormModal } from '../components/forms';
 import { VendorModal, WorkOrderModal } from '../components/modals';
@@ -10,6 +11,7 @@ import { fmtDate, fmtMoney, today } from '../../core/util';
 import { Icon } from '../components/Icon';
 
 export function VendorsList() {
+  const ra = useRowActions();
   const { settings, open } = useSession();
   const [cat, setCat] = useState<string | null>(null);
   const state = useData(() => api.vendors.list({ category: cat || undefined }), [cat]);
@@ -19,7 +21,7 @@ export function VendorsList() {
       <PageHeader title="Vendors" actions={<button className="btn primary" onClick={() => open('vendor')}><Icon name="plus" size={16} /> Add vendor</button>} />
       <Card tight>
         <Async state={state}>
-          {(rows) => <DataTable exportName="vendors" rows={rows} onRowClick={(r) => nav(`/maintenance/vendors/${r.id}`)} toolbar={<Select value={cat} onChange={setCat} placeholder="All categories" options={settings.vendor_categories || []} />} columns={[
+          {(rows) => <DataTable rowMenu={(r: any) => [{ label: 'Edit vendor', onClick: () => ra.open('vendor', { vendor: r }) }, { label: 'New bill', onClick: () => ra.open('bill', { defaults: { vendor_id: r.id } }) }, { label: 'New work order', onClick: () => ra.open('workOrder', { defaults: { vendor_id: r.id } }) }]} exportName="vendors" rows={rows} onRowClick={(r) => nav(`/maintenance/vendors/${r.id}`)} toolbar={<Select value={cat} onChange={setCat} placeholder="All categories" options={settings.vendor_categories || []} />} columns={[
             { key: 'name', label: 'Vendor', render: (r) => <><b>{r.name}</b>{r.company_name && (r.first_name || r.last_name) ? <div className="small muted">{[r.first_name, r.last_name].filter(Boolean).join(' ')}</div> : null}</> },
             { key: 'category', label: 'Category' }, { key: 'phone', label: 'Phone' }, { key: 'email', label: 'Email' },
             { key: 'insurance_status', label: 'Insurance', render: (r) => r.insurance_status === 'None' ? <span className="faint">—</span> : <Badge tone={r.insurance_status === 'Active' ? 'ok' : r.insurance_status === 'Expiring' ? 'warn' : 'danger'}>{r.insurance_status} {fmtDate(r.insurance_expiration)}</Badge> },
@@ -88,6 +90,7 @@ export function VendorDetail() {
 }
 
 export function WorkOrdersList() {
+  const ra = useRowActions();
   const [status, setStatus] = useState('Open');
   const state = useData(() => api.workOrders.list({ status }), [status]);
   const nav = useNavigate();
@@ -97,7 +100,7 @@ export function WorkOrdersList() {
       <PageHeader title="Work orders" actions={<button className="btn primary" onClick={() => open('workOrder')}><Icon name="plus" size={16} /> New work order</button>} />
       <Card tight>
         <Async state={state}>
-          {(rows) => <DataTable exportName="work-orders" rows={rows} onRowClick={(r) => nav(`/maintenance/work-orders/${r.id}`)} toolbar={<Pills options={['Open', 'New', 'In progress', 'Completed', 'Closed', 'All']} value={status} onChange={setStatus} />} columns={[
+          {(rows) => <DataTable rowMenu={(r: any) => [r.task_id && { label: 'Open task', to: `/tasks/${r.task_id}` }, 'sep', { label: 'Delete work order', danger: true, onClick: () => ra.ask(`Delete work order "${r.title}"?`, () => api.workOrders.remove(r.id), 'Work order deleted') }]} exportName="work-orders" rows={rows} onRowClick={(r) => nav(`/maintenance/work-orders/${r.id}`)} toolbar={<Pills options={['Open', 'New', 'In progress', 'Completed', 'Closed', 'All']} value={status} onChange={setStatus} />} columns={[
             { key: 'id', label: '#', type: 'number', width: 60 }, { key: 'title', label: 'Work order', render: (r) => <b>{r.title}</b> },
             { key: 'property', label: 'Property', value: (r) => [r.property_name, r.unit_number].filter(Boolean).join(' - ') }, { key: 'vendor_name', label: 'Vendor' },
             { key: 'priority', label: 'Priority', render: (r) => <StatusBadge status={r.priority} /> },
@@ -164,6 +167,7 @@ export function WorkOrderDetail() {
 }
 
 export function InspectionsList() {
+  const ra = useRowActions();
   const [status, setStatus] = useState('All');
   const state = useData(() => api.inspections.list({ status }), [status]);
   const [add, setAdd] = useState(false);
@@ -173,7 +177,7 @@ export function InspectionsList() {
       <PageHeader title="Inspections" sub="Move-in, move-out and routine unit inspections" actions={<button className="btn primary" onClick={() => setAdd(true)}><Icon name="plus" size={16} /> Schedule inspection</button>} />
       <Card tight>
         <Async state={state}>
-          {(rows) => <DataTable rows={rows} onRowClick={(r) => nav(`/maintenance/inspections/${r.id}`)} toolbar={<Pills options={['All', 'Scheduled', 'In progress', 'Completed']} value={status} onChange={setStatus} />} empty={<Empty icon="clipboard" title="No inspections" />} columns={[
+          {(rows) => <DataTable rowMenu={(r: any) => [{ label: 'Delete inspection', danger: true, onClick: () => ra.ask('Delete this inspection?', () => api.inspections.remove(r.id), 'Inspection deleted') }]} rows={rows} onRowClick={(r) => nav(`/maintenance/inspections/${r.id}`)} toolbar={<Pills options={['All', 'Scheduled', 'In progress', 'Completed']} value={status} onChange={setStatus} />} empty={<Empty icon="clipboard" title="No inspections" />} columns={[
             { key: 'scheduled_date', label: 'Date', type: 'date' }, { key: 'inspection_type', label: 'Type' }, { key: 'unit', label: 'Unit', value: (r) => [r.property_name, r.unit_number].filter(Boolean).join(' - ') },
             { key: 'inspector_name', label: 'Inspector' }, { key: 'status', label: 'Status', render: (r) => <StatusBadge status={r.status} /> },
           ]} />}

@@ -1,0 +1,23 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "instrument sans",
+        "createdAt": "2026-11-30T12:21:09.410Z",
+        "reason": "Claude: font is part of the MotionSites Solar Fog design the user picked for landing/index.html"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "landing/index.html"
+        ],
+        "createdAt": "2026-11-30T14:26:16.537Z",
+        "reason": "Claude: green bar along the bottom of the Sign in menu reproduces the user's reference screenshot; it is clipped by the rounded corners"
+      }
+    ]
+  }
+}

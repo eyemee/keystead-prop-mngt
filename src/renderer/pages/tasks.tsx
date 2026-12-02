@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
+import { useRowActions } from '../components/row-actions';
 import { Async, Badge, Card, DataTable, Empty, KV, PageHeader, Pills, Select, StatusBadge, useAction, useConfirm, useData } from '../components/ui';
 import { EntitySelect } from '../components/forms';
 import { TaskModal } from '../components/modals';
@@ -13,6 +14,7 @@ const VIEWS = ['Open', 'Mine', 'Unassigned', 'Overdue', 'Completed', 'All'];
 const TYPES = ['To do', 'Resident request', 'Rental owner request', 'Contact request'];
 
 export function TasksList() {
+  const ra = useRowActions();
   const [sp, setSp] = useSearchParams();
   const view = sp.get('view') || 'Open';
   const type = sp.get('type');
@@ -32,7 +34,7 @@ export function TasksList() {
       </div>
       <Card tight>
         <Async state={state}>
-          {(rows) => <DataTable exportName="tasks" rows={rows} onRowClick={(r) => nav(`/tasks/${r.id}`)} empty={<Empty icon="check" title="No tasks in this view" />} columns={[
+          {(rows) => <DataTable rowMenu={(r: any) => [!['Completed', 'Closed'].includes(r.status) && { label: 'Mark completed', onClick: () => ra.run(() => api.tasks.save({ id: r.id, subject: r.subject, status: 'Completed' }), 'Task completed') }, { label: 'New work order', onClick: () => ra.open('workOrder', { defaults: { task_id: r.id, property_id: r.property_id, unit_id: r.unit_id, title: r.subject } }) }, 'sep', { label: 'Delete task', danger: true, onClick: () => ra.ask(`Delete "${r.subject}"?`, () => api.tasks.remove(r.id), 'Task deleted') }]} exportName="tasks" rows={rows} onRowClick={(r) => nav(`/tasks/${r.id}`)} empty={<Empty icon="check" title="No tasks in this view" />} columns={[
             { key: 'subject', label: 'Task', render: (r) => <><b>{r.subject}</b><div className="small muted">{r.task_type}{r.category ? ` · ${r.category}` : ''}{r.requester ? ` · from ${r.requester}` : ''}</div></> },
             { key: 'property', label: 'Property', value: (r) => [r.property_name, r.unit_number].filter(Boolean).join(' - ') },
             { key: 'assigned_name', label: 'Assigned to', render: (r) => r.assigned_name || <span className="faint">Unassigned</span> },

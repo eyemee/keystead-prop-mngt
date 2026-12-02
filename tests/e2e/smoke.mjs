@@ -2,7 +2,7 @@
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const BASE = process.env.BASE || 'http://localhost:4173';
-const routes = ['/', '/rentals/properties', '/rentals/rent-roll', '/rentals/tenants', '/rentals/owners', '/rentals/outstanding', '/rentals/leases',
+const routes = ['/', '/rentals/properties', '/rentals/rent-roll', '/rentals/tenants', '/rentals/owners', '/rentals/outstanding', '/rentals/leases', '/rentals/insurance', '/rentals/insurance?category=MSI', '/accounting/bank-feed',
   '/leasing/listings', '/leasing/applicants', '/leasing/drafts', '/leasing/renewals', '/associations', '/associations/accounts', '/associations/owners',
   '/associations/outstanding', '/associations/violations', '/associations/architectural', '/accounting/financials', '/accounting/banking', '/accounting/banking/deposit',
   '/accounting/bills', '/accounting/bills/pay', '/accounting/transactions', '/accounting/gl', '/accounting/recurring', '/accounting/budgets', '/accounting/management-fees',

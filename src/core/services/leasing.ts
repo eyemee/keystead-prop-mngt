@@ -7,20 +7,37 @@ import * as L from '../ledger';
 const LISTING_KEYS = ['unit_id', 'rent_cents', 'deposit_cents', 'available_date', 'listed_date', 'lease_terms', 'title', 'description', 'pets_allowed', 'contact_name', 'contact_phone', 'contact_email', 'is_published'];
 const APPLICANT_KEYS = ['unit_id', 'status', 'application_date', 'desired_move_in', 'employer', 'monthly_income_cents', 'current_address', 'current_landlord', 'current_landlord_phone', 'current_rent_cents', 'screening_status', 'credit_score', 'background_result', 'application_fee_cents', 'application_fee_paid', 'group_id', 'notes', 'decision_date'];
 
+const LISTING_ROW_SQL = `SELECT u.id unit_id, u.unit_number, u.beds, u.baths, u.sqft, u.market_rent_cents, pr.id property_id, pr.name property_name, pr.subtype property_type, pr.address1, pr.city, pr.state,
+     li.id listing_id, li.rent_cents, li.deposit_cents, li.available_date, li.listed_date, li.is_published, li.title, li.description,
+     EXISTS(SELECT 1 FROM leases l WHERE l.unit_id=u.id AND l.status='Active') AS occupied,
+     (SELECT COUNT(*) FROM applicants a WHERE a.unit_id=u.id AND a.status IN ('New','Undecided')) AS open_applications,
+     (SELECT MAX(COALESCE(move_out_date,end_date)) FROM leases l WHERE l.unit_id=u.id AND l.status='Past') AS last_move_out
+   FROM units u JOIN properties pr ON pr.id=u.property_id LEFT JOIN listings li ON li.unit_id=u.id
+   WHERE u.is_active=1 AND pr.is_active=1 AND pr.category<>'Association'`;
+
+/** A unit can be listed when it is vacant, or occupied with a move-out on file. */
+const LISTABLE_SQL = `NOT EXISTS(SELECT 1 FROM leases l WHERE l.unit_id=u.id AND l.status IN ('Active','Future') AND l.move_out_date IS NULL)`;
+
+const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+const money = (c: number | null | undefined) => (c == null ? '' : `$${(c / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
+const mdy = (d: string | null | undefined) => (d ? `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}/${d.slice(0, 4)}` : '');
+
 export const listings = {
-  list(ctx: Ctx, p: { includeUnlisted?: boolean } = {}) {
+  /**
+   * view 'Listed': published listings (vacant or with notice given).
+   * view 'Unlisted': vacant / notice-given units with no published listing.
+   * No view: both (the legacy behaviour).
+   */
+  list(ctx: Ctx, p: { includeUnlisted?: boolean; view?: 'Listed' | 'Unlisted'; property_id?: number } = {}) {
     const t = todayOf(ctx);
-    const rows = ctx.db.all(
-      `SELECT u.id unit_id, u.unit_number, u.beds, u.baths, u.sqft, u.market_rent_cents, pr.id property_id, pr.name property_name, pr.address1, pr.city, pr.state,
-         li.id listing_id, li.rent_cents, li.deposit_cents, li.available_date, li.listed_date, li.is_published, li.title, li.description,
-         (SELECT COUNT(*) FROM applicants a WHERE a.unit_id=u.id AND a.status IN ('New','Undecided')) AS open_applications,
-         (SELECT MAX(COALESCE(move_out_date,end_date)) FROM leases l WHERE l.unit_id=u.id AND l.status='Past') AS last_move_out
-       FROM units u JOIN properties pr ON pr.id=u.property_id LEFT JOIN listings li ON li.unit_id=u.id
-       WHERE u.is_active=1 AND pr.is_active=1 AND pr.category<>'Association'
-         AND NOT EXISTS(SELECT 1 FROM leases l WHERE l.unit_id=u.id AND l.status IN ('Active','Future') AND (l.move_out_date IS NULL))
-       ORDER BY pr.name, u.unit_number`,
-    );
-    const out = rows.map((r) => ({ ...r, days_vacant: r.last_move_out ? Math.max(0, daysBetween(r.last_move_out, t)) : null, is_listed: !!(r.listing_id && r.is_published) }));
+    const where: string[] = [];
+    const params: any[] = [];
+    if (p.view === 'Listed') where.push('li.is_published=1');
+    else if (p.view === 'Unlisted') where.push(`COALESCE(li.is_published,0)=0 AND ${LISTABLE_SQL}`);
+    else where.push(`(${LISTABLE_SQL} OR li.is_published=1)`);
+    if (p.property_id) { where.push('pr.id=?'); params.push(p.property_id); }
+    const rows = ctx.db.all(`${LISTING_ROW_SQL} AND ${where.join(' AND ')} ORDER BY pr.name, u.unit_number`, params);
+    const out = rows.map((r) => ({ ...r, days_vacant: r.last_move_out ? Math.max(0, daysBetween(r.last_move_out, t)) : null, is_listed: !!(r.listing_id && r.is_published), occupied: !!r.occupied }));
     return p.includeUnlisted === false ? out.filter((r) => r.is_listed) : out;
   },
 
@@ -28,16 +45,94 @@ export const listings = {
     return ctx.db.get('SELECT * FROM listings WHERE unit_id=?', [unitId]) ?? null;
   },
 
+  /** Everything the listing page shows, plus previous / next unit in the same tab. */
+  getDetail(ctx: Ctx, p: { unit_id: number; view?: 'Listed' | 'Unlisted' }) {
+    const unit = requireRow(ctx, 'units', p.unit_id, 'Unit');
+    const property = requireRow(ctx, 'properties', unit.property_id, 'Property');
+    const listing = listings.get(ctx, p.unit_id);
+    const natural = listing?.is_published ? 'Listed' : 'Unlisted';
+    let view = p.view ?? natural;
+    let ids = listings.list(ctx, { view }).map((r) => r.unit_id);
+    // the unit just moved tabs (listed or delisted): follow it
+    if (!ids.includes(p.unit_id) && view !== natural) { view = natural; ids = listings.list(ctx, { view }).map((r) => r.unit_id); }
+    const i = ids.indexOf(p.unit_id);
+    const images = ctx.db.all("SELECT id, title, file_name, mime_type FROM files WHERE entity_type='unit' AND entity_id=? AND mime_type LIKE 'image/%' ORDER BY created_at, id", [p.unit_id]);
+    const occupied = !!ctx.db.value("SELECT 1 FROM leases WHERE unit_id=? AND status='Active'", [p.unit_id]);
+    return {
+      unit, property, listing, images, occupied, view,
+      is_listed: !!listing?.is_published,
+      label: `${property.name}${property.subtype ? ` (${property.subtype})` : ''} - ${unit.unit_number}`,
+      address: [unit.address1 || property.address1, property.city, [property.state, property.zip].filter(Boolean).join(' ')].filter(Boolean).join(', '),
+      prev_id: i > 0 ? ids[i - 1] : null,
+      next_id: i >= 0 && i < ids.length - 1 ? ids[i + 1] : null,
+      position: i >= 0 ? i + 1 : null,
+      count: ids.length,
+    };
+  },
+
   save(ctx: Ctx, p: any) {
     assert(p.unit_id, 'Unit is required');
-    const existing = ctx.db.get('SELECT id FROM listings WHERE unit_id=?', [p.unit_id]);
-    const data = { ...p, id: existing?.id, listed_date: p.listed_date || todayOf(ctx), is_published: p.is_published ?? 1 };
+    if (p.rent_cents !== undefined) assert(Number.isInteger(p.rent_cents) && p.rent_cents > 0, 'Rent is required');
+    const existing = ctx.db.get('SELECT id, listed_date, is_published FROM listings WHERE unit_id=?', [p.unit_id]);
+    const publishing = (p.is_published ?? existing?.is_published ?? 1) && !existing?.is_published;
+    const data = { ...p, id: existing?.id, listed_date: p.listed_date || (publishing ? todayOf(ctx) : existing?.listed_date) || todayOf(ctx), is_published: p.is_published ?? existing?.is_published ?? 1 };
     return save(ctx, 'listings', data, LISTING_KEYS);
+  },
+
+  /** Inline edit of the unit facts shown on a listing. */
+  saveUnitDetails(ctx: Ctx, p: { unit_id: number; description?: string | null; beds?: number | null; baths?: number | null; sqft?: number | null; features?: string | null }) {
+    requireRow(ctx, 'units', p.unit_id, 'Unit');
+    if (p.description != null) assert(p.description.length <= 2000, 'Description can be at most 2,000 characters');
+    for (const k of ['beds', 'baths', 'sqft'] as const) if (p[k] != null) assert(Number(p[k]) >= 0, 'Beds, baths and size cannot be negative');
+    ctx.db.update('units', p.unit_id, { description: p.description ?? null, beds: p.beds ?? null, baths: p.baths ?? null, sqft: p.sqft ?? null, features: p.features ?? null });
+    return true;
   },
 
   unlist(ctx: Ctx, unitId: number) {
     ctx.db.run('UPDATE listings SET is_published=0 WHERE unit_id=?', [unitId]);
     return true;
+  },
+
+  /** Publish several units at once. New listings start from the unit's market rent, available today. */
+  publishMany(ctx: Ctx, p: { unit_ids: number[] }) {
+    assert(p.unit_ids?.length, 'Select at least one unit');
+    const t = todayOf(ctx);
+    let listed = 0;
+    const skipped: string[] = [];
+    ctx.db.tx(() => {
+      for (const id of p.unit_ids) {
+        const u = ctx.db.get('SELECT u.id, u.unit_number, u.market_rent_cents, pr.name FROM units u JOIN properties pr ON pr.id=u.property_id WHERE u.id=?', [id]);
+        if (!u) continue;
+        const li = listings.get(ctx, id);
+        const rent = li?.rent_cents || u.market_rent_cents;
+        if (!rent) { skipped.push(`${u.name} - ${u.unit_number}`); continue; }
+        listings.save(ctx, { unit_id: id, rent_cents: rent, deposit_cents: li?.deposit_cents ?? rent, available_date: li?.available_date && li.available_date >= t ? li.available_date : t, is_published: 1 });
+        listed++;
+      }
+    });
+    return { listed, skipped };
+  },
+
+  unpublishMany(ctx: Ctx, p: { unit_ids: number[] }) {
+    assert(p.unit_ids?.length, 'Select at least one unit');
+    ctx.db.tx(() => { for (const id of p.unit_ids) listings.unlist(ctx, id); });
+    return { delisted: p.unit_ids.length };
+  },
+
+  /** A standalone HTML page for the listing, to post on a website or send to a prospect. */
+  getHtml(ctx: Ctx, unitId: number) {
+    const d = listings.getDetail(ctx, { unit_id: unitId });
+    const l = d.listing;
+    assert(l, 'This unit has no listing yet');
+    const facts = [d.unit.beds != null ? `${d.unit.beds} bed` : '', d.unit.baths != null ? `${d.unit.baths} bath` : '', d.unit.sqft ? `${d.unit.sqft} sq ft` : ''].filter(Boolean).join(' · ');
+    const contact = [l.contact_name, l.contact_phone, l.contact_email].filter(Boolean).map(esc).join(' · ');
+    const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(l.title || d.label)}</title>
+<style>body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:720px;margin:40px auto;padding:0 20px;color:#17222b;line-height:1.55}h1{font-size:28px;margin:0 0 4px}.addr{color:#5e6c77;margin:0 0 24px}dl{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:0 0 24px}dt{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:#5e6c77}dd{margin:2px 0 0;font-size:18px;font-weight:600}h2{font-size:16px;margin:24px 0 6px}p{margin:0 0 12px;white-space:pre-line}</style></head><body>
+<h1>${esc(l.title || d.label)}</h1><p class="addr">${esc(d.address)}</p>
+<dl><div><dt>Rent</dt><dd>${money(l.rent_cents)}</dd></div><div><dt>Deposit</dt><dd>${money(l.deposit_cents)}</dd></div><div><dt>Available</dt><dd>${mdy(l.available_date)}</dd></div></dl>
+${facts ? `<p><b>${esc(facts)}</b></p>` : ''}${l.description || d.unit.description ? `<h2>About this unit</h2><p>${esc(l.description || d.unit.description)}</p>` : ''}${d.unit.features ? `<h2>Amenities</h2><p>${esc(d.unit.features)}</p>` : ''}${l.pets_allowed ? `<h2>Pets</h2><p>${esc(l.pets_allowed)}</p>` : ''}${l.lease_terms ? `<h2>Lease terms</h2><p>${esc(l.lease_terms)}</p>` : ''}${contact ? `<h2>Contact</h2><p>${contact}</p>` : ''}
+</body></html>`;
+    return { file_name: `listing-${d.property.name}-${d.unit.unit_number}.html`.replace(/[^\w.-]+/g, '-').replace(/-{2,}/g, '-').toLowerCase(), html };
   },
 };
 

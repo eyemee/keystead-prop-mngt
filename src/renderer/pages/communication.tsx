@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../api';
+import { useRowActions } from '../components/row-actions';
 import { Async, Card, DataTable, Empty, Field, Modal, PageHeader, Pills, Select, StatusBadge, useAction, useConfirm, useData, useToast } from '../components/ui';
 import { EntitySelect, FormModal, useOptions } from '../components/forms';
 import { fmtDate } from '../../core/util';
@@ -212,6 +213,7 @@ export function PhoneLogs() {
 }
 
 export function Announcements() {
+  const ra = useRowActions();
   const [sp] = useSearchParams();
   const state = useData(() => api.announcements.list({}), []);
   const [edit, setEdit] = useState<any>(sp.get('new') ? {} : null);
@@ -223,7 +225,7 @@ export function Announcements() {
       <PageHeader title="Announcements" sub="Notices posted to residents of selected properties" actions={<button className="btn primary" onClick={() => setEdit({})}><Icon name="megaphone" size={16} /> New announcement</button>} />
       <Card tight>
         <Async state={state}>
-          {(rows: any[]) => <DataTable rows={rows} onRowClick={setEdit} empty={<Empty icon="megaphone" title="No announcements" />} columns={[
+          {(rows: any[]) => <DataTable rowMenu={(r: any) => [{ label: 'Delete', danger: true, onClick: () => ra.ask(`Delete "${r.subject}"?`, () => api.announcements.remove(r.id), 'Announcement deleted') }]} openLabel="Edit" rows={rows} onRowClick={setEdit} empty={<Empty icon="megaphone" title="No announcements" />} columns={[
             { key: 'subject', label: 'Subject', render: (a) => <><b>{a.subject}</b><div className="small muted">{(a.body || '').slice(0, 100)}</div></> },
             { key: 'property_names', label: 'Properties' }, { key: 'posted_date', label: 'Posted', type: 'date' }, { key: 'expiration_date', label: 'Expires', type: 'date' },
             { key: 'is_active', label: 'Status', render: (a) => <StatusBadge status={a.is_active ? 'Active' : 'Expired'} /> },
@@ -248,6 +250,7 @@ export function Announcements() {
 }
 
 export function Templates() {
+  const ra = useRowActions();
   const [kind, setKind] = useState('Email');
   const state = useData(() => api.templates.list({ kind }), [kind]);
   const [edit, setEdit] = useState<any>(null);
@@ -258,7 +261,7 @@ export function Templates() {
       <PageHeader title="Templates" sub="Reusable emails, letters and texts with merge fields" actions={<button className="btn primary" onClick={() => setEdit({ kind })}><Icon name="plus" size={16} /> New template</button>} />
       <Card tight>
         <Async state={state}>
-          {(rows: any[]) => <DataTable rows={rows} onRowClick={setEdit} toolbar={<Pills options={['Email', 'Letter', 'Text']} value={kind} onChange={setKind} />} columns={[
+          {(rows: any[]) => <DataTable rowMenu={(r: any) => [{ label: 'Delete template', danger: true, onClick: () => ra.ask(`Delete the template "${r.name}"?`, () => api.templates.remove(r.id), 'Template deleted') }]} openLabel="Edit" rows={rows} onRowClick={setEdit} toolbar={<Pills options={['Email', 'Letter', 'Text']} value={kind} onChange={setKind} />} columns={[
             { key: 'name', label: 'Name', render: (t) => <b>{t.name}</b> }, { key: 'category', label: 'Category' }, { key: 'subject', label: 'Subject' },
             { key: 'x', label: '', sortable: false, render: (t) => <button className="icon-btn" onClick={async (e) => { e.stopPropagation(); if (await confirm(`Delete template "${t.name}"?`, { danger: true, ok: 'Delete' })) run(() => api.templates.remove(t.id)); }}><Icon name="trash" size={16} /></button> },
           ]} />}

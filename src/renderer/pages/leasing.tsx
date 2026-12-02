@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
+import { useRowActions } from '../components/row-actions';
 import { Async, Badge, Card, DataTable, Empty, KV, Money, PageHeader, Pills, StatusBadge, useAction, useData } from '../components/ui';
 import { FormModal } from '../components/forms';
 import { ApplicantModal, LeaseModal } from '../components/modals';
@@ -9,63 +10,11 @@ import { useSession } from '../session';
 import { fmtDate, fmtMoney, today, addDays } from '../../core/util';
 import { Icon } from '../components/Icon';
 
-export function Listings() {
-  const state = useData(() => api.listings.list({}), []);
-  const [sp] = useSearchParams();
-  const [edit, setEdit] = useState<any>(null);
-  const { run } = useAction();
-  const { open } = useSession();
-  useEffect(() => {
-    const u = Number(sp.get('unit'));
-    if (u && state.data) { const row = state.data.find((r: any) => r.unit_id === u); if (row) setEdit(row); }
-  }, [sp, state.data]);
-  return (
-    <>
-      <PageHeader title="Listings" sub="Vacant and soon-to-be-vacant units" />
-      <Card tight>
-        <Async state={state}>
-          {(rows) => (
-            <DataTable exportName="listings" rows={rows} rowKey="unit_id" columns={[
-              { key: 'unit', label: 'Unit', value: (r) => `${r.property_name} - ${r.unit_number}`, render: (r) => <><Link to={`/rentals/units/${r.unit_id}`}><b>{r.property_name} - {r.unit_number}</b></Link><div className="small muted">{[r.address1, r.city].filter(Boolean).join(', ')}</div></> },
-              { key: 'beds', label: 'Bed/Bath', value: (r) => `${r.beds ?? '—'} / ${r.baths ?? '—'}` },
-              { key: 'rent', label: 'Rent', type: 'money', value: (r) => r.rent_cents ?? r.market_rent_cents },
-              { key: 'available_date', label: 'Available', type: 'date' },
-              { key: 'days_vacant', label: 'Days vacant', type: 'number' },
-              { key: 'is_listed', label: 'Status', value: (r) => (r.is_listed ? 'Listed' : 'Not listed'), render: (r) => (r.is_listed ? <Badge tone="brand">Listed {fmtDate(r.listed_date)}</Badge> : <Badge tone="warn">Not listed</Badge>) },
-              { key: 'open_applications', label: 'Applications', type: 'number' },
-              { key: 'x', label: '', sortable: false, render: (r) => <div className="row">
-                <button className="btn sm" onClick={() => setEdit(r)}>{r.is_listed ? 'Edit listing' : 'List unit'}</button>
-                {r.is_listed && <button className="btn sm" onClick={() => run(() => api.listings.unlist(r.unit_id), 'Unit unlisted')}>Unlist</button>}
-                <button className="btn sm" onClick={() => open('applicant', { unit_id: r.unit_id })}>Application</button>
-                <button className="btn sm" onClick={() => open('lease', { unit_id: r.unit_id, property_id: r.property_id })}>Lease</button>
-              </div> },
-            ]} />
-          )}
-        </Async>
-      </Card>
-      {edit && (
-        <FormModal title={`Listing: ${edit.property_name} - ${edit.unit_number}`} size="lg" onClose={() => setEdit(null)} submitLabel="Publish listing"
-          initial={{ unit_id: edit.unit_id, rent_cents: edit.rent_cents ?? edit.market_rent_cents, deposit_cents: edit.deposit_cents ?? edit.market_rent_cents, available_date: edit.available_date ?? today(), title: edit.title ?? `${edit.beds ?? ''} bed${edit.beds === 1 ? '' : 's'} at ${edit.property_name}`, description: edit.description, is_published: 1 }}
-          fields={[
-            { name: 'title', label: 'Headline', span: 3 },
-            { name: 'rent_cents', label: 'Rent', type: 'money', required: true },
-            { name: 'deposit_cents', label: 'Deposit', type: 'money' },
-            { name: 'available_date', label: 'Available on', type: 'date' },
-            { name: 'lease_terms', label: 'Lease terms', placeholder: '12 months' },
-            { name: 'pets_allowed', label: 'Pet policy' },
-            { name: 'contact_name', label: 'Contact name' },
-            { name: 'contact_phone', label: 'Contact phone' },
-            { name: 'contact_email', label: 'Contact email' },
-            { name: 'description', label: 'Description', type: 'textarea' },
-          ]}
-          onSubmit={(v) => api.listings.save(v)} />
-      )}
-    </>
-  );
-}
-
+const APPLICANT_FILTERS = ['Active', 'New', 'Undecided', 'Approved', 'Rejected', 'Converted', 'All'];
 export function Applicants() {
-  const [status, setStatus] = useState('Active');
+  const ra = useRowActions();
+  const [sp] = useSearchParams();
+  const [status, setStatus] = useState(APPLICANT_FILTERS.includes(sp.get('status') || '') ? sp.get('status')! : 'Active');
   const state = useData(() => api.applicants.list({ status: status === 'Active' ? undefined : status }), [status]);
   const nav = useNavigate();
   const { open } = useSession();
@@ -77,7 +26,7 @@ export function Applicants() {
           {(rows0) => {
             const rows = status === 'Active' ? rows0.filter((r: any) => ['New', 'Undecided', 'Approved'].includes(r.status)) : rows0;
             return (
-              <DataTable exportName="applicants" rows={rows} onRowClick={(r) => nav(`/leasing/applicants/${r.id}`)} toolbar={<Pills options={['Active', 'New', 'Undecided', 'Approved', 'Rejected', 'Converted', 'All']} value={status} onChange={setStatus} />}
+              <DataTable rowMenu={(r: any) => [r.status === 'Approved' && { label: 'Create lease', onClick: () => ra.open('lease', { unit_id: r.unit_id, property_id: r.property_id, applicant: { id: r.id, name: r.name } }) }, { label: 'Edit application', onClick: () => ra.open('applicant', { applicant: r }) }]} exportName="applicants" rows={rows} onRowClick={(r) => nav(`/leasing/applicants/${r.id}`)} toolbar={<Pills options={APPLICANT_FILTERS} value={status} onChange={setStatus} />}
                 columns={[
                   { key: 'name', label: 'Applicant', render: (r) => <b>{r.name}</b> },
                   { key: 'unit', label: 'Unit', value: (r) => (r.property_name ? `${r.property_name} - ${r.unit_number}` : '') },
@@ -157,6 +106,7 @@ export function ApplicantDetail() {
 }
 
 export function DraftLeases() {
+  const ra = useRowActions();
   const state = useData(() => api.leases.list({ status: 'Draft' }), []);
   const nav = useNavigate();
   const { open } = useSession();
@@ -165,7 +115,7 @@ export function DraftLeases() {
       <PageHeader title="Draft leases" sub="Leases being prepared that haven't started charging" actions={<button className="btn primary" onClick={() => open('lease', { draft: true })}><Icon name="plus" size={16} /> New draft lease</button>} />
       <Card tight>
         <Async state={state}>
-          {(rows) => <DataTable rows={rows} onRowClick={(r) => nav(`/leases/${r.id}`)} empty={<Empty icon="key" title="No draft leases" />} columns={[
+          {(rows) => <DataTable rowMenu={(r: any) => [{ label: 'Activate lease', onClick: () => ra.ask('Activate this draft lease? Rent and the deposit will start posting.', () => api.leases.activateDraft(r.id), 'Lease activated', 'Activate', false) }, 'sep', { label: 'Delete draft', danger: true, onClick: () => ra.ask('Delete this draft lease?', () => api.leases.remove(r.id), 'Draft deleted') }]} rows={rows} onRowClick={(r) => nav(`/leases/${r.id}`)} empty={<Empty icon="key" title="No draft leases" />} columns={[
             { key: 'unit', label: 'Unit', value: (r) => `${r.property_name} - ${r.unit_number}` }, { key: 'tenant_names', label: 'Tenants' },
             { key: 'start_date', label: 'Start', type: 'date' }, { key: 'end_date', label: 'End', type: 'date' }, { key: 'rent_cents', label: 'Rent', type: 'money' }, { key: 'signed', label: 'Signed', value: (r) => (r.signed ? 'Yes' : 'No') },
           ]} />}

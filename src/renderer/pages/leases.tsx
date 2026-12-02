@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api';
+import { useRowActions } from '../components/row-actions';
 import { Async, Badge, Card, DataTable, Empty, KV, Money, PageHeader, Pills, Stat, StatusBadge, Tabs, useAction, useConfirm, useData, Dropdown } from '../components/ui';
 import { FormModal } from '../components/forms';
 import { ApplyDepositModal, ContactModal, RecurringModal, RefundModal } from '../components/modals';
@@ -9,8 +10,10 @@ import { useSession } from '../session';
 import { addDays, addMonths, fmtDate, fmtMoney, today } from '../../core/util';
 import { Icon } from '../components/Icon';
 import { bridge } from '../platform';
+import { LeaseInsuranceCard } from './insurance';
 
 export function LeasesList() {
+  const ra = useRowActions();
   const [status, setStatus] = useState('Active');
   const state = useData(() => api.leases.list({ status }), [status]);
   const nav = useNavigate();
@@ -21,7 +24,7 @@ export function LeasesList() {
       <Card tight>
         <Async state={state}>
           {(rows) => (
-            <DataTable exportName="leases" rows={rows} onRowClick={(r) => nav(`/leases/${r.id}`)} toolbar={<Pills options={['Active', 'Future', 'Past', 'Draft', 'All']} value={status} onChange={setStatus} />}
+            <DataTable rowMenu={(r: any) => r.status === 'Draft' ? [{ label: 'Activate lease', onClick: () => ra.ask('Activate this draft lease? Rent and the deposit will start posting.', () => api.leases.activateDraft(r.id), 'Lease activated', 'Activate', false) }] : [{ label: 'Receive payment', onClick: () => ra.open('payment', { lease_id: r.id }) }, { label: 'Post charge', onClick: () => ra.open('charge', { lease_id: r.id }) }, { label: 'Issue credit', onClick: () => ra.open('credit', { lease_id: r.id }) }, 'sep', { label: 'Tenant statement', to: `/reports/tenant_ledger?lease_id=${r.id}` }]} exportName="leases" rows={rows} onRowClick={(r) => nav(`/leases/${r.id}`)} toolbar={<Pills options={['Active', 'Future', 'Past', 'Draft', 'All']} value={status} onChange={setStatus} />}
               columns={[
                 { key: 'unit', label: 'Lease', value: (r) => `${r.property_name} - ${r.unit_number}`, render: (r) => <><b>{r.property_name} - {r.unit_number}</b><div className="small muted">{r.tenant_names}</div></> },
                 { key: 'status', label: 'Status', render: (r) => <StatusBadge status={r.status} /> },
@@ -99,6 +102,7 @@ export function LeaseDetail() {
                     </ul>
                   </Card>
                   <RecurringCard rows={d.recurring} leaseId={id} />
+                  {!isDraft && <LeaseInsuranceCard leaseId={id} required={!!l.insurance_required} />}
                 </div>
               </div>
             )}

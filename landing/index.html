@@ -1,0 +1,583 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script>document.documentElement.classList.add("js")</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Keystead — Property management that runs while you sleep</title>
+<meta name="description" content="Keystead is desktop property management for Windows: rentals, leasing, associations, double-entry accounting, maintenance and reports, with your data kept on your own PC.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --u:min(calc(100vw/1600),calc(100vh/900));
+  --k:1;--k2:1;--dip:0;
+  --ink:color-mix(in srgb,#14202f calc((1 - var(--k))*100%),#fff);
+  --nav:color-mix(in srgb,#1b2736 calc((1 - var(--k))*100%),#eef1f6);
+  --soft:color-mix(in srgb,#1b2736 calc((1 - var(--k))*100%),#dfe5ee);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:#0b1426}
+body{font-family:"Instrument Sans",system-ui,sans-serif;-webkit-font-smoothing:antialiased;color:#eef1f6}
+html{scroll-behavior:smooth}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.hero{position:relative;height:100svh;min-height:520px;overflow:hidden;isolation:isolate;background:#0b1426}
+.layer,.layer img{position:absolute;inset:0;width:100%;height:100%}
+.layer img{display:block;object-fit:cover;object-position:50% 62%}
+.sky img{filter:blur(calc(7*var(--u)));transform:scale(1.05)}
+#skyN{opacity:var(--k)}
+.home{will-change:transform;transform:translate3d(0,var(--sink,0px),0)}
+.home .set{position:absolute;inset:0;visibility:hidden}
+.home .set.is-on{visibility:visible}
+.ground{-webkit-mask-image:linear-gradient(transparent 54%,#000 64%);mask-image:linear-gradient(transparent 54%,#000 64%)}
+.tilt{position:absolute;inset:0;pointer-events:none;-webkit-backdrop-filter:blur(calc(9*var(--u)));backdrop-filter:blur(calc(9*var(--u)));-webkit-mask-image:linear-gradient(transparent 70%,#000 92%);mask-image:linear-gradient(transparent 70%,#000 92%)}
+#fog{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.ui{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;pointer-events:none}
+.ui a,.ui button{pointer-events:auto}
+.bar{position:relative;z-index:5;width:100%;display:flex;align-items:center;padding:calc(14*var(--u)) calc(38*var(--u)) 0;color:var(--nav)}
+.logo{display:flex;align-items:center;gap:calc(9*var(--u));font-size:calc(25*var(--u));font-weight:500;letter-spacing:-.025em;color:var(--ink);flex:1 1 0}
+.logo svg{width:calc(38*var(--u));height:calc(38*var(--u));flex:none}
+.links{display:flex;align-items:center;gap:calc(10*var(--u));list-style:none;font-size:calc(16.5*var(--u));font-weight:500;opacity:calc(1 - var(--dip)*.82)}
+.side{display:flex;align-items:center;gap:calc(12*var(--u));font-size:calc(16*var(--u));font-weight:500;margin-left:calc(18*var(--u))}
+
+.cta{display:inline-flex;align-items:center;white-space:nowrap;height:calc(46*var(--u));padding:0 calc(26*var(--u));border-radius:99px;
+  background:color-mix(in srgb,#0d1117 calc((1 - var(--k))*100%),#fff);color:color-mix(in srgb,#fff calc((1 - var(--k))*100%),#0d1117);opacity:calc(1 - var(--dip)*.62);transition:transform .25s}
+.cta:hover{transform:translateY(-1px)}
+h1{margin-top:calc(58*var(--u));text-align:center;font-size:calc(64*var(--u));line-height:1.09;font-weight:500;letter-spacing:-.022em;color:var(--ink)}
+h1 span{display:block}
+h1 .l1,h1 .y{opacity:calc(1 - var(--dip)*.8)}
+h1 i{font-style:normal;color:color-mix(in srgb,#14202f calc((1 - var(--k2))*42%),color-mix(in srgb,#fff calc(var(--k2)*100%),#7c8794))}
+h1 .y{display:inline}
+.dock{margin-top:auto;padding-bottom:calc(40*var(--u));display:flex;flex-direction:column;align-items:center}
+.toggle{position:relative;display:grid;grid-template-columns:1fr 1fr;width:calc(524*var(--u));height:calc(86*var(--u));padding:calc(2*var(--u));border-radius:calc(16*var(--u));overflow:hidden;
+  background:rgba(120,132,140,.34);border:1px solid rgba(255,255,255,.2);-webkit-backdrop-filter:blur(calc(14*var(--u)));backdrop-filter:blur(calc(14*var(--u)))}
+.toggle button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(3*var(--u));border-radius:calc(13*var(--u));color:#fff;overflow:hidden}
+.toggle button:before{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(160deg,#f7f8dc,#e2ee9f 90%);box-shadow:inset 0 0 calc(18*var(--u)) rgba(255,255,255,.65);opacity:var(--on)}
+.toggle b,.toggle small{position:relative;color:color-mix(in srgb,#1c2316 calc(var(--on)*100%),#fff)}
+.toggle b{font-size:calc(23*var(--u));font-weight:500;letter-spacing:-.012em}
+.toggle small{font-size:calc(15*var(--u));opacity:.72}
+.toggle button:focus-visible{outline:2px solid #fff;outline-offset:-4px}
+#bm{--on:calc(1 - var(--k))}#bn{--on:var(--k)}
+.cap{margin-top:calc(22*var(--u));text-align:center;font-size:calc(16.4*var(--u));line-height:1.3;color:var(--soft)}
+@media (max-width:820px){
+  :root{--u:1px}
+  .bar{padding:16px 16px 0}
+  .logo{font-size:21px}.logo svg{width:32px;height:32px}
+  .navs{display:none}
+  .burger{display:flex}
+  .cta{height:40px;padding:0 16px;font-size:14px}
+  h1{margin-top:34px;padding:0 16px;font-size:clamp(34px,10.4vw,56px)}
+  .layer img,.home .cut{object-position:72% 62%!important}
+  .dock{width:100%;padding:0 16px 24px}
+  .toggle{width:100%;max-width:440px;height:74px}
+  .toggle b{font-size:19px}.toggle small{font-size:13px}
+  .cap{font-size:14px;max-width:360px}
+  .cap br{display:none}
+  .cta-x{display:none}
+}
+
+/* ---------- Keystead sections below the hero ---------- */
+:root{--bg:#0b1426;--bg2:#0e1a30;--line:rgba(255,255,255,.09);--txt:#eef1f6;--mut:#a3aec0;--lime:#d8ee8e;--amber:#f0a860}
+.sec{padding:clamp(72px,10vw,128px) 0;background:var(--bg)}
+.sec.alt{background:var(--bg2)}
+.wrap{width:min(1160px,100% - 48px);margin:0 auto}
+.eyebrow{color:var(--lime);font-weight:500;font-size:14px;letter-spacing:.02em;margin-bottom:14px}
+h2{font-size:clamp(30px,4.2vw,50px);line-height:1.08;font-weight:500;letter-spacing:-.022em;max-width:18ch;text-wrap:balance}
+.lede{margin-top:18px;max-width:60ch;color:var(--mut);font-size:clamp(16px,1.4vw,18px);line-height:1.55}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:48px}
+.card{border:1px solid var(--line);border-radius:16px;padding:26px;background:rgba(255,255,255,.025)}
+.card svg{width:28px;height:28px;fill:none;stroke:var(--lime);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;margin-bottom:18px}
+.card h3{font-size:19px;font-weight:500;letter-spacing:-.01em}
+.card p{margin-top:8px;color:var(--mut);line-height:1.55;font-size:15px}
+.card code{font-family:ui-monospace,Consolas,monospace;font-size:.92em;color:var(--txt)}
+.shot{margin-top:44px;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:#fff;box-shadow:0 40px 90px -30px rgba(0,0,0,.7),0 0 0 1px rgba(216,238,142,.06)}
+.chrome{display:flex;gap:7px;padding:11px 14px;background:#10232e}
+.chrome span{width:11px;height:11px;border-radius:50%;background:rgba(255,255,255,.22)}
+.shot img{display:block;width:100%;height:auto}
+.ticks{list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 28px;margin-top:36px;color:var(--txt);font-size:15px}
+.ticks.one{grid-template-columns:1fr;margin-top:28px}
+.ticks li{position:relative;padding-left:24px;line-height:1.45}
+.ticks li:before{content:"";position:absolute;left:0;top:.42em;width:12px;height:7px;border-left:2px solid var(--lime);border-bottom:2px solid var(--lime);transform:rotate(-45deg)}
+.split{display:grid;grid-template-columns:1.1fr .9fr;gap:56px;align-items:center}
+.ledger{border:1px solid var(--line);border-radius:16px;overflow:hidden;font-variant-numeric:tabular-nums;font-size:15px;background:rgba(255,255,255,.025)}
+.lrow{display:grid;grid-template-columns:1.4fr 1fr 1fr;padding:15px 20px;border-top:1px solid var(--line)}
+.lrow span:not(:first-child){text-align:right}
+.lrow.head{border-top:0;color:var(--mut);font-size:13px}
+.lrow.sum{color:var(--lime);font-weight:500;background:rgba(216,238,142,.05)}
+.sub{margin-top:72px;font-size:20px;font-weight:500}
+.chips{list-style:none;display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.chips li{border:1px solid var(--line);border-radius:99px;padding:7px 14px;font-size:14px;color:var(--mut)}
+.grid.three{margin-top:40px}
+.cta-sec{background:radial-gradient(80% 120% at 50% 110%,rgba(240,168,96,.16),transparent 60%),var(--bg)}
+.center{text-align:center;display:flex;flex-direction:column;align-items:center}
+.center h2{max-width:22ch}
+.btns{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin-top:32px}
+.btn{display:inline-flex;align-items:center;height:50px;padding:0 26px;border-radius:99px;font-weight:500;transition:transform .25s,background .25s}
+.btn:hover{transform:translateY(-1px)}
+.btn.primary{background:#fff;color:#0d1117}
+.btn.ghost{border:1px solid rgba(255,255,255,.28)}
+.btn.ghost:hover{background:rgba(255,255,255,.06)}
+.btn:focus-visible,.foot a:focus-visible,.links a:focus-visible,.side a:focus-visible,.logo:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.fine{margin-top:16px;color:var(--mut);font-size:13px}
+.foot{border-top:1px solid var(--line);padding:28px 0;font-size:14px}
+.foot .row{display:flex;align-items:center;gap:24px;flex-wrap:wrap}
+.foot nav{display:flex;gap:20px;flex-wrap:wrap;margin-left:auto;color:var(--mut)}
+.foot nav a:hover{color:var(--txt)}
+.flogo{display:flex;align-items:center;gap:8px;font-weight:500;font-size:17px}
+.flogo svg{width:24px;height:24px}
+.muted{color:var(--mut)}
+.js .reveal{opacity:0;transform:translateY(18px);transition:opacity .7s cubic-bezier(.2,.7,.2,1),transform .7s cubic-bezier(.2,.7,.2,1)}
+.js .reveal.in{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.js .reveal{transform:none;transition:opacity .3s}}
+@media (max-width:900px){.grid,.ticks{grid-template-columns:1fr 1fr}.split{grid-template-columns:1fr;gap:36px}}
+@media (max-width:600px){.grid,.ticks{grid-template-columns:1fr}.foot nav{margin-left:0}}
+
+/* ---------- header menus ---------- */
+:root{
+  --pbg:color-mix(in srgb,#fbfaf4 calc((1 - var(--k))*100%),#111d31);
+  --ptx:color-mix(in srgb,#14202f calc((1 - var(--k))*100%),#eef1f6);
+  --pmu:color-mix(in srgb,#5d6875 calc((1 - var(--k))*100%),#9fabbe);
+  --pln:color-mix(in srgb,rgba(20,32,47,.1) calc((1 - var(--k))*100%),rgba(255,255,255,.1));
+  --pac:color-mix(in srgb,#55761c calc((1 - var(--k))*100%),#d8ee8e);
+}
+.navs{flex:1 1 auto;display:flex;flex-direction:column;align-items:flex-end;gap:calc(4*var(--u))}
+.util{display:flex;align-items:center;gap:calc(6*var(--u));list-style:none;font-size:calc(14*var(--u));font-weight:500;opacity:calc(1 - var(--dip)*.82)}
+.util>li>a,.util .ddb{padding:calc(6*var(--u)) calc(10*var(--u))}
+.main{display:flex;align-items:center}
+.dd{position:relative}
+.dd.wide{position:static}
+.ddb,.plain-link{display:inline-flex;align-items:center;gap:6px;padding:calc(10*var(--u)) calc(14*var(--u));border-radius:10px;font-weight:500;color:inherit;pointer-events:auto}
+.ddb:hover,.plain-link:hover,.util>li>a:hover,.ddb[aria-expanded="true"]{background:color-mix(in srgb,currentColor 10%,transparent)}
+.chev{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s}
+.ddb[aria-expanded="true"] .chev,details[open] summary .chev{transform:rotate(180deg)}
+.ddb:focus-visible,.plain-link:focus-visible,.util a:focus-visible,.cta-o:focus-visible,.cta:focus-visible,.drop a:focus-visible,.mega a:focus-visible,.burger:focus-visible,.mnav a:focus-visible,.mnav summary:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.cta-o{display:inline-flex;align-items:center;height:calc(46*var(--u));padding:0 calc(22*var(--u));border-radius:99px;white-space:nowrap;border:1px solid color-mix(in srgb,currentColor 45%,transparent);pointer-events:auto;transition:background .2s}
+.cta-o:hover{background:color-mix(in srgb,currentColor 10%,transparent)}
+.drop,.mega{position:absolute;top:calc(100% + 10px);pointer-events:auto;background:var(--pbg);color:var(--ptx);border:1px solid var(--pln);border-radius:16px;box-shadow:0 24px 60px -20px rgba(4,10,22,.55);text-align:left;z-index:10}
+.drop{left:0;width:340px;padding:8px}
+.drop.sm{width:300px}.drop.right{left:auto;right:0}
+.drop ul,.mega ul{list-style:none}
+.drop a,.mega a{display:block;padding:10px 12px;border-radius:10px;color:var(--ptx);pointer-events:auto}
+.drop a:hover,.mega a:hover{background:var(--pln)}
+.drop b,.mega b{display:block;font-weight:500;font-size:15px}
+.drop span,.mega li span{display:block;margin-top:2px;font-size:13px;line-height:1.4;color:var(--pmu)}
+.mega{left:50%;transform:translateX(-50%);width:min(940px,calc(100vw - 48px))}
+.mega-in{display:grid;grid-template-columns:2fr 1fr;gap:8px;padding:22px}
+.mcol.two ul{display:grid;grid-template-columns:1fr 1fr;gap:2px 12px}
+.mcol+.mcol{border-left:1px solid var(--pln);padding-left:20px;display:flex;flex-direction:column}
+.mh{font-size:13px;font-weight:600;letter-spacing:.02em;color:var(--pac);padding:0 12px 8px}
+.mega .plain b{font-size:15px}
+.mall{margin-top:auto;font-weight:600;color:var(--pac)!important}
+[hidden]{display:none!important}
+.drop.signin{padding:8px 8px 11px;overflow:hidden}
+.drop.signin::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--pac)}
+.drop.signin b{font-size:16px;font-weight:600}
+.drop.signin a{padding:14px 14px}
+.soon,.drop .soon{display:flex;margin-top:0;font-size:inherit;line-height:inherit;align-items:center;justify-content:space-between;gap:10px;padding:14px;border-radius:10px;color:var(--pmu);cursor:default}
+.soon em{font-style:normal;font-size:12px;font-weight:500;padding:3px 8px;border-radius:99px;border:1px solid var(--pln);white-space:nowrap}
+.mnav .soon{padding:16px 4px;font-size:18px;font-weight:500}
+.burger{display:none;flex-direction:column;justify-content:center;gap:6px;width:44px;height:44px;margin-left:auto;border-radius:12px;pointer-events:auto;color:var(--ink)}
+.burger span{display:block;width:20px;height:2px;margin:0 auto;background:currentColor;border-radius:2px;transition:transform .2s}
+.burger[aria-expanded="true"] span:first-child{transform:translateY(4px) rotate(45deg)}
+.burger[aria-expanded="true"] span:last-child{transform:translateY(-4px) rotate(-45deg)}
+.mnav{position:absolute;inset:0;z-index:4;pointer-events:auto;background:var(--pbg);color:var(--ptx);padding:76px 16px 24px;overflow-y:auto}
+.mnav-in{max-width:520px;margin:0 auto;display:flex;flex-direction:column}
+.mnav details,.mnav .mlink{border-bottom:1px solid var(--pln)}
+.mnav summary{list-style:none;display:flex;align-items:center;justify-content:space-between;padding:16px 4px;font-size:18px;font-weight:500;cursor:pointer}
+.mnav summary::-webkit-details-marker{display:none}
+.mnav ul{list-style:none;padding:0 0 10px}
+.mnav li a{display:block;padding:9px 12px;color:var(--pmu)}
+.mnav li b{font-weight:500}
+.mnav .mlink{display:block;padding:16px 4px;font-size:18px;font-weight:500}
+.mbtns{display:flex;gap:10px;margin-top:24px}
+.mbtns .btn{flex:1;justify-content:center}
+.mbtns .btn.ghost{border-color:var(--pln)}
+@media (max-width:1100px) and (min-width:821px){.plain-link{display:none}.links{gap:0}}
+@media (max-width:820px){.burger{display:flex}.navs{display:none}.mnav .btn.primary{background:var(--ptx);color:var(--pbg)}}
+</style>
+</head>
+<body>
+<main>
+<section class="hero" id="top">
+  <div class="layer sky">
+    <img id="skyM" alt="" src="https://images.higgs.ai/?default=1&amp;output=webp&amp;url=https%3A%2F%2Fd8j0ntlcm91z4.cloudfront.net%2Fuser_38xzZboKViGWJOttwIXH07lWA1P%2Fhf_20261102_040343_a73684b4-3f71-4613-a843-c8be80fb1211.png&amp;w=1600&amp;q=80">
+    <img id="skyN" alt="" src="https://images.higgs.ai/?default=1&amp;output=webp&amp;url=https%3A%2F%2Fd8j0ntlcm91z4.cloudfront.net%2Fuser_38xzZboKViGWJOttwIXH07lWA1P%2Fhf_20261102_040308_f31964ab-ed8e-4ea4-90eb-3226c0859936.png&amp;w=1600&amp;q=80">
+  </div>
+  <div class="layer home">
+    <div class="set" id="setM">
+      <div class="layer ground"><img alt="" src="https://images.higgs.ai/?default=1&amp;output=webp&amp;url=https%3A%2F%2Fd8j0ntlcm91z4.cloudfront.net%2Fuser_38xzZboKViGWJOttwIXH07lWA1P%2Fhf_20261102_040259_1be34093-835e-4de4-b3a8-f875e6a74591.png&amp;w=2560&amp;q=85"></div>
+      <img class="cut" alt="A modern home in soft morning light" src="https://images.higgs.ai/?default=1&amp;output=webp&amp;url=https%3A%2F%2Fd8j0ntlcm91z4.cloudfront.net%2Fuser_38xzZboKViGWJOttwIXH07lWA1P%2Fhf_20261102_040416_e3b05fa4-cc80-4a43-afde-8a0a053933e9.png&amp;w=2560&amp;q=85" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 62%">
+    </div>
+    <div class="set is-on" id="setN">
+      <div class="layer ground"><img alt="" src="https://images.higgs.ai/?default=1&amp;output=webp&amp;url=https%3A%2F%2Fd8j0ntlcm91z4.cloudfront.net%2Fuser_38xzZboKViGWJOttwIXH07lWA1P%2Fhf_20261102_040211_c8fd4865-285e-4c1f-8a37-4bfe0771357b.png&amp;w=2560&amp;q=85"></div>
+      <img class="cut" alt="The same home at dusk with warm amber windows" src="https://images.higgs.ai/?default=1&amp;output=webp&amp;url=https%3A%2F%2Fd8j0ntlcm91z4.cloudfront.net%2Fuser_38xzZboKViGWJOttwIXH07lWA1P%2Fhf_20261102_040415_2ab95096-8c39-449f-b36c-17c2813815a4.png&amp;w=2560&amp;q=85" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 62%">
+    </div>
+  </div>
+  <div class="tilt"></div>
+  <canvas id="fog" aria-hidden="true"></canvas>
+  <div class="ui">
+    <header class="bar">
+      <a class="logo" href="#top" aria-label="Keystead home">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="color-mix(in srgb,#6d8f2a calc((1 - var(--k))*100%),#d8ee8e)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 4l9 7"/><path d="M6 10v10h12V10"/><circle cx="12" cy="14" r="2"/><path d="M12 16v3"/></svg>
+        Keystead
+      </a>
+      <div class="navs">
+        <ul class="util">
+          <li><a href="#download">Schedule a demo</a></li>
+          <li class="dd"><button type="button" class="ddb" aria-expanded="false" aria-controls="dd-signin">Sign in<svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5"/></svg></button>
+        <div class="drop sm right signin" id="dd-signin" hidden>
+          <ul>
+            <li><a href="#app" data-app><b>Property manager sign in</b></a></li>
+            <li><span class="soon" aria-disabled="true"><b>Resident sign in</b><em>Coming soon</em></span></li>
+          </ul>
+        </div></li>
+        </ul>
+        <nav class="main" aria-label="Main">
+          <ul class="links">
+            <li class="dd wide"><button type="button" class="ddb" aria-expanded="false" aria-controls="dd-platform">Platform<svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5"/></svg></button>
+        <div class="mega" id="dd-platform" hidden>
+          <div class="mega-in">
+            <div class="mcol two">
+              <p class="mh">Key features</p>
+              <ul>
+                <li><a href="#accounting"><b>Property accounting</b><span>Double-entry books, bills, deposits and bank reconciliation</span></a></li>
+                <li><a href="#features"><b>Leasing and applicants</b><span>Listings, applications, screening results and renewals</span></a></li>
+                <li><a href="#top"><b>Rent and late fees</b><span>Recurring charges post on schedule; late fees after the grace period</span></a></li>
+                <li><a href="#features"><b>Associations</b><span>HOA dues, ownership accounts, violations and architectural requests</span></a></li>
+                <li><a href="#features"><b>Maintenance</b><span>Resident requests, work orders, vendors and inspections</span></a></li>
+                <li><a href="#features"><b>Renters insurance</b><span>Require it per lease and track MSI and third-party policies</span></a></li>
+                <li><a href="#features"><b>Bank feed</b><span>Import a CSV statement and match each line to your books</span></a></li>
+                <li><a href="#features"><b>Communication</b><span>Emails, letters, texts and announcements to residents</span></a></li>
+                <li><a href="#reports"><b>1099 summary</b><span>Vendor totals ready for tax season</span></a></li>
+                <li><a href="#reports"><b>21 built-in reports</b><span>Rent roll, aging, income statement, owner statements and more</span></a></li>
+              </ul>
+            </div>
+            <div class="mcol">
+              <p class="mh">Your data</p>
+              <ul class="plain">
+                <li><a href="#your-data"><b>Stored on your PC</b></a></li>
+                <li><a href="#your-data"><b>Daily automatic backups</b></a></li>
+                <li><a href="#your-data"><b>Roles and permissions</b></a></li>
+                <li><a href="#download"><b>Download for Windows</b></a></li>
+              </ul>
+              <a class="mall" href="#features">All features <span aria-hidden="true">→</span></a>
+            </div>
+          </div>
+        </div></li>
+            <li class="dd"><button type="button" class="ddb" aria-expanded="false" aria-controls="dd-portfolios">Portfolios<svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5"/></svg></button>
+        <div class="drop" id="dd-portfolios" hidden>
+          <ul>
+            <li><a href="#features"><b>Residential rentals</b><span>Single-family homes, condos, duplexes and multi-building complexes</span></a></li>
+            <li><a href="#features"><b>Associations</b><span>Homeowner and condo associations with dues and violations</span></a></li>
+            <li><a href="#features"><b>Commercial</b><span>Office suites and retail units on the same ledger</span></a></li>
+            <li><a href="#features"><b>Mixed portfolios</b><span>Rentals and associations side by side, one set of books</span></a></li>
+          </ul>
+        </div></li>
+            <li><a class="plain-link" href="#accounting">Accounting</a></li>
+            <li class="dd"><button type="button" class="ddb" aria-expanded="false" aria-controls="dd-resources">Resources<svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5"/></svg></button>
+        <div class="drop" id="dd-resources" hidden>
+          <ul>
+            <li><a href="#download"><b>Getting started</b><span>Load the sample company and explore every screen</span></a></li>
+            <li><a href="#dashboard"><b>The dashboard</b><span>What each card shows and where it links</span></a></li>
+            <li><a href="#reports"><b>Reports</b><span>The 21 reports that come built in</span></a></li>
+            <li><a href="#your-data"><b>Backups and restore</b><span>How your company file is protected</span></a></li>
+          </ul>
+        </div></li>
+          </ul>
+          <div class="side">
+            <a class="cta-o" href="#download">Download</a>
+            <a class="cta" href="#app" data-app>Try it free</a>
+          </div>
+        </nav>
+      </div>
+      <button type="button" class="burger" aria-expanded="false" aria-controls="mnav" aria-label="Open menu"><span></span><span></span></button>
+    </header>
+    <div class="mnav" id="mnav" hidden>
+      <div class="mnav-in">
+        <details><summary>Platform<svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5"/></svg></summary><ul>
+          <li><a href="#accounting"><b>Property accounting</b></a></li><li><a href="#features"><b>Leasing and applicants</b></a></li><li><a href="#features"><b>Associations</b></a></li><li><a href="#features"><b>Maintenance</b></a></li><li><a href="#features"><b>Renters insurance</b></a></li><li><a href="#features"><b>Bank feed</b></a></li><li><a href="#reports"><b>21 built-in reports</b></a></li>
+        </ul></details>
+        <details><summary>Portfolios<svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5"/></svg></summary><ul>
+          <li><a href="#features"><b>Residential rentals</b></a></li><li><a href="#features"><b>Associations</b></a></li><li><a href="#features"><b>Commercial</b></a></li>
+        </ul></details>
+        <a class="mlink" href="#accounting">Accounting</a>
+        <details><summary>Resources<svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5"/></svg></summary><ul>
+          <li><a href="#download"><b>Getting started</b></a></li><li><a href="#dashboard"><b>The dashboard</b></a></li><li><a href="#your-data"><b>Backups and restore</b></a></li>
+        </ul></details>
+        <a class="mlink" href="#download">Schedule a demo</a>
+        <a class="mlink" href="#app" data-app>Property manager sign in</a>
+        <span class="mlink soon" aria-disabled="true">Resident sign in <em>Coming soon</em></span>
+        <div class="mbtns"><a class="btn ghost" href="#download">Download</a><a class="btn primary" href="#app" data-app>Try it free</a></div>
+      </div>
+    </div>
+    <h1><span class="l1">Every rental, lease and ledger,</span><span><i>looked after while</i> <span class="y">you sleep</span></span></h1>
+    <div class="dock">
+      <div class="toggle" role="group" aria-label="Time of day: see what Keystead does by night and what you see by morning">
+        <button id="bm" aria-pressed="false"><b>Morning</b><small>Your dashboard, ready</small></button>
+        <button id="bn" aria-pressed="true"><b>Night</b><small>Rent and late fees post</small></button>
+      </div>
+      <p class="cap" id="cap">Keystead's daily run posts recurring rent and dues <br>and applies late fees once the grace period is over.</p>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="features" aria-labelledby="f-h">
+  <div class="wrap">
+    <p class="eyebrow reveal">One app for the whole portfolio</p>
+    <h2 id="f-h" class="reveal">Rentals, associations and the books behind them</h2>
+    <p class="lede reveal">Single-family homes, duplexes, multi-building complexes, commercial suites and HOAs, all in one place, with one ledger underneath.</p>
+    <div class="grid">
+      <article class="card reveal">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-5h6v5M9 10h.01M15 10h.01"/></svg>
+        <h3>Rentals and leasing</h3>
+        <p>Properties, units, tenants and owners. Listings, applications with screening, lease renewals and a live rent roll.</p>
+      </article>
+      <article class="card reveal">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10 12 3l9 7M5 9v12h14V9M10 21v-6h4v6"/><circle cx="12" cy="11" r="1.4"/></svg>
+        <h3>Associations</h3>
+        <p>Ownership accounts, dues, board members, violations with due dates and architectural requests for every HOA you manage.</p>
+      </article>
+      <article class="card reveal">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 9h16M9 9v11M14 13h3M14 16h3"/></svg>
+        <h3>Double-entry accounting</h3>
+        <p>Charges, payments, deposits, bills, checks, owner draws, management fees, budgets and bank reconciliation.</p>
+      </article>
+      <article class="card reveal">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg>
+        <h3>Maintenance and tasks</h3>
+        <p>Resident requests, work orders, vendors with insurance expiry tracking, inspections and to-dos with overdue alerts.</p>
+      </article>
+      <article class="card reveal">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg>
+        <h3>Renters insurance</h3>
+        <p>Mark insurance as required per lease, record MSI and third-party policies, and see who is uncovered at a glance.</p>
+      </article>
+      <article class="card reveal">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10h18L12 4zM5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 21h18"/></svg>
+        <h3>Bank feed</h3>
+        <p>Import your bank's CSV statement and match each line to the ledger yourself. Nothing is ever matched automatically.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="sec alt" id="dashboard" aria-labelledby="d-h">
+  <div class="wrap">
+    <p class="eyebrow reveal">The morning view</p>
+    <h2 id="d-h" class="reveal">Open the app and see what needs you</h2>
+    <p class="lede reveal">Every card links to the list behind it. Balances, expiring leases, applications, violations and unmatched bank lines are counted for you.</p>
+    <figure class="shot reveal">
+      <div class="chrome" aria-hidden="true"><span></span><span></span><span></span></div>
+      <img src="dashboard.png" width="1440" height="900" loading="lazy" alt="Keystead dashboard showing occupancy, outstanding balances, tasks, expiring leases and renters insurance">
+    </figure>
+    <ul class="ticks reveal">
+      <li>Outstanding balances for rentals and associations</li>
+      <li>Expiring leases by 0–30, 31–60 and 61–90 days</li>
+      <li>Rental listings and applications by status</li>
+      <li>Overdue tasks, work orders and violations</li>
+      <li>Renters insurance coverage</li>
+      <li>Recent activity, loaded when you ask for it</li>
+    </ul>
+  </div>
+</section>
+
+<section class="sec" id="accounting" aria-labelledby="a-h">
+  <div class="wrap split">
+    <div>
+      <p class="eyebrow reveal">Accounting</p>
+      <h2 id="a-h" class="reveal">Books that balance, every time</h2>
+      <p class="lede reveal">Every charge, payment and bill is posted as a double-entry transaction, so debits always equal credits. Tenant, owner and bank balances are worked out from the ledger itself, never typed in.</p>
+      <ul class="ticks one reveal">
+        <li>Aging buckets on every resident and association account</li>
+        <li>Undeposited funds, deposits and bank reconciliation</li>
+        <li>Security deposits tracked as a liability</li>
+        <li>Management fees and owner distributions</li>
+      </ul>
+    </div>
+    <div class="ledger reveal" aria-hidden="true">
+      <div class="lrow head"><span>Account</span><span>Debit</span><span>Credit</span></div>
+      <div class="lrow"><span>Operating bank</span><span>$1,850.00</span><span></span></div>
+      <div class="lrow"><span>Undeposited funds</span><span></span><span>$1,850.00</span></div>
+      <div class="lrow sum"><span>Balanced</span><span>$1,850.00</span><span>$1,850.00</span></div>
+    </div>
+  </div>
+  <div class="wrap" id="reports">
+    <h3 class="sub reveal">21 reports built in</h3>
+    <ul class="chips reveal">
+      <li>Rent roll</li><li>Vacant units</li><li>Lease expirations</li><li>Aged receivables</li><li>Security deposits held</li><li>Tenant ledger</li><li>Tenant directory</li><li>Rental owner directory</li><li>Vendor directory</li><li>Income statement</li><li>12-month income statement</li><li>Balance sheet</li><li>Cash flow</li><li>Trial balance</li><li>General ledger</li><li>Owner statement</li><li>Budget vs. actual</li><li>Aged payables</li><li>1099 summary</li><li>Work orders</li><li>Association owner balances</li>
+    </ul>
+  </div>
+</section>
+
+<section class="sec alt" id="your-data" aria-labelledby="y-h">
+  <div class="wrap">
+    <p class="eyebrow reveal">Your data</p>
+    <h2 id="y-h" class="reveal">It lives on your PC, not in someone else's cloud</h2>
+    <div class="grid three">
+      <article class="card reveal"><h3>One local file</h3><p>Your company is a single database on your Windows PC. Keystead works offline.</p></article>
+      <article class="card reveal"><h3>Daily backups</h3><p>An automatic backup is taken every day and the last 14 are kept. Back up or restore a whole company as one <code>.keystead</code> file.</p></article>
+      <article class="card reveal"><h3>Roles for your team</h3><p>Administrator, property manager, accountant, maintenance, leasing agent and read-only access.</p></article>
+    </div>
+  </div>
+</section>
+
+<section class="sec cta-sec" id="download" aria-labelledby="dl-h">
+  <div class="wrap center">
+    <h2 id="dl-h" class="reveal">Download Keystead for Windows</h2>
+    <p class="lede reveal">Choose the installer or the portable version, which runs without installing. Load the sample company to try every screen with realistic data.</p>
+    <div class="btns reveal">
+      <a class="btn primary" href="#download" data-download="setup">Download installer</a>
+      <a class="btn ghost" href="#download" data-download="portable">Portable version</a>
+    </div>
+    <p class="fine reveal">Windows 10 or 11, 64-bit.</p>
+  </div>
+</section>
+
+<footer class="foot">
+  <div class="wrap row">
+    <span class="flogo"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#d8ee8e" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 4l9 7"/><path d="M6 10v10h12V10"/><circle cx="12" cy="14" r="2"/><path d="M12 16v3"/></svg>Keystead</span>
+    <nav aria-label="Footer"><a href="#features">Features</a><a href="#dashboard">Dashboard</a><a href="#accounting">Accounting</a><a href="#your-data">Your data</a><a href="#download">Download</a></nav>
+    <span class="muted">© 2026 Keystead</span>
+  </div>
+</footer>
+</main>
+<script>
+const root=document.documentElement.style,$=id=>document.getElementById(id);
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const SINK=240,RISE=820,DEPTH=.27;
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
+const smooth=(a,b,x)=>{x=clamp((x-a)/(b-a));return x*x*(3-2*x)};
+let night=1,target=1,from=1,start=-1e9,queued=null,swapped=true,k=1,surge=0;
+
+const cv=$('fog'),gl=cv.getContext('webgl2',{alpha:true,premultipliedAlpha:true,antialias:false});
+let U={};
+if(gl){
+  const vs=`#version 300 es
+  void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0,1);}`;
+  const fs=`#version 300 es
+  precision highp float;
+  uniform vec2 R;uniform float T,S,K;out vec4 O;
+  float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+  float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+    return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+  float fbm(vec2 p){float a=.5,s=0.;mat2 m=mat2(1.6,1.2,-1.2,1.6);p=mat2(.8,.6,-.6,.8)*p+5.3;for(int i=0;i<5;i++){s+=a*n(p);p=m*p;a*=.5;}return s;}
+  void main(){
+    vec2 uv=gl_FragCoord.xy/R;uv.y=1.-uv.y;
+    float asp=R.x/R.y;vec2 p=vec2(uv.x*asp,uv.y);
+    float t=T*.05;
+    vec2 w=vec2(fbm(p*1.3+vec2(t,-t*.6)),fbm(p*1.3+vec2(-t*.8,t)+7.));
+    float d=fbm(p*1.9+w*1.7+vec2(t*1.6,-t*1.1+S*.5));
+    float e=fbm(p*.9-w+vec2(-t,t*.5)+3.);
+    float low=smooth2(.70,1.04,uv.y+(d-.5)*.34);
+    float side=smooth2(.2,.0,uv.x+(e-.5)*.28)+smooth2(.8,1.,uv.x+(e-.5)*.28);
+    side*=smooth2(.25,.6,uv.y)*.2;
+    float wisps=smooth2(.5,.78,d)*smooth2(.22,.5,uv.y)*smooth2(.86,.6,uv.y)*.18;
+    float rest=clamp(low+side+wisps,0.,1.);
+    float front=1.02-S*.68;
+    float rise=smooth2(front-.02,front+.26,uv.y+(d-.5)*.5);
+    float haze=S*(.3+.46*d);
+    float a=clamp(max(rest,max(rise*.97,haze)),0.,1.);
+    vec3 dayA=vec3(.97,.93,.84),dayB=vec3(.79,.78,.71);
+    vec3 nitA=vec3(.40,.45,.57),nitB=vec3(.15,.19,.29);
+    vec3 c=mix(mix(dayB,dayA,d*1.15),mix(nitB,nitA,d*1.1),K);
+    float porch=exp(-dot((uv-vec2(.72,.74))*vec2(1.7,2.6),(uv-vec2(.72,.74))*vec2(1.7,2.6))*3.2);
+    c=mix(c,vec3(.86,.55,.27),K*porch*.42*(1.-S));
+    O=vec4(c*a,a);
+  }`.replace(/smooth2/g,'smoothstep');
+  const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);
+    if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(o));return o};
+  const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,vs));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,fs));
+  gl.linkProgram(pr);gl.useProgram(pr);
+  for(const u of['R','T','S','K'])U[u]=gl.getUniformLocation(pr,u);
+}
+function size(){
+  if(!gl)return;
+  const w=Math.round(Math.min(innerWidth,960)),h=Math.round(w*innerHeight/innerWidth);
+  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;gl.viewport(0,0,w,h)}
+}
+addEventListener('resize',size);size();
+
+function show(n){
+  $('setM').classList.toggle('is-on',!n);$('setN').classList.toggle('is-on',!!n);
+}
+let pick=function(n){
+  if(n===target&&queued===null)return;
+  $('bm').setAttribute('aria-pressed',!n);$('bn').setAttribute('aria-pressed',!!n);
+  if(calm){target=night=n;k=n;show(n);return}
+  if(animating)queued=n;else begin(n,clock);
+}
+let animating=false,clock=0;
+function begin(n,now){target=n;from=k;start=now;swapped=false;animating=true}
+$('bm').onclick=()=>pick(0);$('bn').onclick=()=>pick(1);
+
+function frame(now){
+  clock=now;
+  const d=now-start;let y=0,s=0,dip=0,k2=k;
+  if(animating){
+    if(d<SINK){const x=d/SINK;y=x*x*(3-2*x)*DEPTH}
+    else{
+      if(!swapped){swapped=true;night=target;show(target)}
+      const x=clamp((d-SINK)/RISE);y=Math.pow(1-x,3.4)*DEPTH;
+    }
+    s=smooth(0,SINK*.92,d)*(1-smooth(SINK+70,SINK+RISE*.92,d));
+    dip=smooth(30,190,d)*(1-smooth(330,720,d));
+    k=from+(target-from)*smooth(120,520,d);
+    k2=from+(target-from)*smooth(340,760,d);
+    if(d>=SINK+RISE){animating=false;k=k2=target;y=s=dip=0;if(queued!==null&&queued!==target){const q=queued;queued=null;begin(q,now)}else queued=null}
+  }
+  root.setProperty('--sink',(y*innerHeight).toFixed(1)+'px');
+  root.setProperty('--k',k.toFixed(3));root.setProperty('--k2',k2.toFixed(3));root.setProperty('--dip',dip.toFixed(3));
+  if(gl){gl.uniform2f(U.R,cv.width,cv.height);gl.uniform1f(U.T,now/1000);gl.uniform1f(U.S,s);gl.uniform1f(U.K,k);gl.drawArrays(gl.TRIANGLES,0,3)}
+}
+function loop(t){if(heroOn||animating)frame(t);requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+
+
+/* ---------- header menus ---------- */
+const ddBtns=[...document.querySelectorAll('.ddb')];
+const closeAll=(except)=>ddBtns.forEach(b=>{if(b!==except){b.setAttribute('aria-expanded','false');$(b.getAttribute('aria-controls')).hidden=true}});
+const openDd=(b,on)=>{closeAll(b);b.setAttribute('aria-expanded',on);$(b.getAttribute('aria-controls')).hidden=!on};
+const hoverable=matchMedia('(hover:hover) and (pointer:fine)').matches;
+ddBtns.forEach(b=>{
+  const li=b.parentElement;let t,hoverAt=0;
+  b.addEventListener('click',()=>{
+    const open=b.getAttribute('aria-expanded')==='true';
+    if(open&&Date.now()-hoverAt<500)return; // just opened by hover: a click should not close it
+    openDd(b,!open);
+  });
+  if(hoverable){
+    li.addEventListener('mouseenter',()=>{clearTimeout(t);hoverAt=Date.now();openDd(b,true)});
+    li.addEventListener('mouseleave',()=>{t=setTimeout(()=>openDd(b,false),140)});
+  }
+  li.addEventListener('focusout',e=>{if(!li.contains(e.relatedTarget))openDd(b,false)});
+});
+document.addEventListener('click',e=>{if(!e.target.closest('.dd'))closeAll()});
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Escape')return;
+  const open=ddBtns.find(b=>b.getAttribute('aria-expanded')==='true');
+  if(open){openDd(open,false);open.focus()}
+  if(!$('mnav').hidden)toggleMenu(false);
+});
+document.querySelectorAll('.drop a,.mega a').forEach(a=>a.addEventListener('click',()=>closeAll()));
+const burger=document.querySelector('.burger');
+function toggleMenu(on){burger.setAttribute('aria-expanded',on);burger.setAttribute('aria-label',on?'Close menu':'Open menu');$('mnav').hidden=!on;if(!on)burger.focus()}
+burger.addEventListener('click',()=>toggleMenu(burger.getAttribute('aria-expanded')!=='true'));
+$('mnav').querySelectorAll('a').forEach(a=>a.addEventListener('click',()=>toggleMenu(false)));
+/* where the web app lives: /app/ when deployed, the Vite dev server when previewing locally */
+const APP_URL=location.port==='5500'?'http://localhost:5173/':'/app/';
+document.querySelectorAll('[data-app],a[href="#app"]').forEach(a=>a.href=APP_URL);
+/* Keystead: caption follows the toggle */
+const CAPS=["By morning the dashboard shows balances, expiring leases, <br>applications and bank lines waiting to be matched.","Keystead's daily run posts recurring rent and dues <br>and applies late fees once the grace period is over."];
+const _pick=pick;pick=function(n){_pick(n);$('cap').innerHTML=CAPS[n]};
+$('bm').onclick=()=>pick(0);$('bn').onclick=()=>pick(1);
+/* only render the fog while the hero is on screen */
+let heroOn=true;
+new IntersectionObserver(([e])=>{heroOn=e.isIntersecting},{threshold:0}).observe(document.querySelector('.hero'));
+/* reveal sections as they scroll in */
+const io=new IntersectionObserver((es)=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{rootMargin:'0px 0px -8% 0px'});
+document.querySelectorAll('.reveal').forEach((el,i)=>{el.style.transitionDelay=(i%3)*70+'ms';io.observe(el)});
+</script>
+</body>
+</html>
