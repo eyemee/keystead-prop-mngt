@@ -9,6 +9,9 @@ import { announcements } from './services/communication';
 import { runDaily } from './services/engine';
 import { budgets } from './services/accounting';
 import { hashPassword } from './services/auth';
+import { insurance } from './services/insurance';
+import { bankFeed } from './services/bankfeed';
+import { files } from './services/files';
 
 /** Deterministic PRNG so sample data is stable. */
 function rng(seed = 42) {
@@ -212,7 +215,11 @@ export async function seedDemo(ctx: Ctx) {
 
   // listings for vacant units + applicants
   const vacantUnits = [allUnits[3], allUnits[11], allUnits[17]].filter(Boolean);
-  for (const u of vacantUnits) listings.save(ctx, { unit_id: u.id, rent_cents: u.rent, deposit_cents: u.rent, available_date: addDays(t0, 7), title: 'Bright, updated unit close to downtown', description: 'Freshly painted with new flooring, in-unit laundry and off-street parking. Pets considered.', pets_allowed: 'Cats and small dogs', contact_name: 'Leasing office', contact_phone: '(555) 123-4567' });
+  const LEASE_TERMS = '12-month lease. First month\'s rent and the security deposit are due at signing. Renter\'s insurance required.';
+  const CONTACT = { contact_name: 'Leasing office', contact_phone: '(555) 123-4567', contact_email: 'leasing@example.com' };
+  listings.save(ctx, { unit_id: allUnits[3].id, rent_cents: allUnits[3].rent, deposit_cents: allUnits[3].rent, available_date: addDays(t0, 7), title: 'Sunny one-bedroom with in-unit laundry', description: 'Freshly painted one-bedroom with new plank flooring, a full-size washer and dryer, and one reserved parking space. Short walk to the bus line and Washington Park.', pets_allowed: 'Cats and dogs under 40 lb, $35/month pet rent', lease_terms: LEASE_TERMS, ...CONTACT });
+  listings.save(ctx, { unit_id: allUnits[11].id, rent_cents: allUnits[11].rent, deposit_cents: allUnits[11].rent, available_date: addDays(t0, 14), title: 'End-unit townhome by the river trail', description: 'Two-level end unit with an open living and dining room, updated kitchen, half bath downstairs and a private patio that backs onto the river trail.', pets_allowed: 'Cats only', lease_terms: LEASE_TERMS, ...CONTACT });
+  // allUnits[17] (Downtown Commerce Center - Suite 100) is vacant but deliberately left unlisted
   const apps = [
     { f: 'Nina', l: 'Hart', status: 'New', score: null, income: 520000 },
     { f: 'Leo', l: 'Fischer', status: 'Undecided', score: 712, income: 610000 },
@@ -240,6 +247,62 @@ export async function seedDemo(ctx: Ctx) {
   grid[glByNum('5100')] = Array(12).fill(45000);
   grid[glByNum('5500')] = Array(12).fill(35000);
   budgets.save(ctx, { name: `Oakwood Apartments ${year} operating budget`, property_id: propIds[0], fiscal_year: year, grid });
+
+  // renters insurance: required on most leases; a mix of MSI, third-party and uninsured
+  leaseIds.forEach((id, i) => {
+    const required = i % 5 !== 4;
+    insurance.setRequired(ctx, { lease_id: id, required });
+    if (i % 3 === 0) insurance.savePolicy(ctx, { lease_id: id, source: 'MSI', provider: 'MSI', policy_number: `MSI-${30100 + i}`, liability_cents: 10000000, effective_date: addMonths(t0, -6), expiration_date: addDays(addMonths(t0, 6), i) });
+    else if (i % 3 === 1 && i % 2 === 0) insurance.savePolicy(ctx, { lease_id: id, source: 'Third party', provider: ['State Farm', 'Lemonade', 'Allstate'][i % 3], policy_number: `TP-${7700 + i}`, liability_cents: 30000000, effective_date: addMonths(t0, -10), expiration_date: addDays(t0, 20 + i * 3) });
+  });
+
+  // one occupied unit with notice given is listed ahead of move-out
+  const noticeLease = leaseIds[leaseIds.length - 1];
+  const noticeUnit = ctx.db.value<number>('SELECT unit_id FROM leases WHERE id=?', [noticeLease]);
+  ctx.db.update('leases', noticeLease, { notice_date: addDays(t0, -10), move_out_date: addDays(t0, 25) });
+  const nu = allUnits.find((u) => u.id === noticeUnit);
+  if (nu) listings.save(ctx, { unit_id: nu.id, rent_cents: nu.rent, deposit_cents: nu.rent, available_date: addDays(t0, 30), title: 'Corner office suite, available next month', description: 'Current tenant moves out at the end of their term. Corner suite with windows on two sides, a private conference room and kitchenette. Showings by appointment.', lease_terms: '3- or 5-year commercial lease. Tenant improvements negotiable.', contact_name: 'Leasing office', contact_phone: '(555) 123-4567', contact_email: 'leasing@example.com' });
+
+  // unit descriptions and amenities for every rental unit
+  const DESC: Record<string, (u: any) => [string, string]> = {
+    'Multi-Family': (u) => [`${u.beds}-bedroom apartment on the ${Number(u.unit_number) >= 200 ? 'second' : 'first'} floor with hardwood floors throughout the living areas, a tiled kitchen and plenty of closet space.`, u.beds > 1 ? 'In-unit washer/dryer, dishwasher, central air, reserved parking' : 'Shared laundry, dishwasher, central air, reserved parking'],
+    Townhome: (u) => [`Two-level townhome with ${u.beds} bedroom${u.beds > 1 ? 's' : ''} upstairs, an open living and dining room, and a private patio.`, 'Attached garage, in-unit washer/dryer, patio, gas fireplace'],
+    'Single-Family': () => ['Detached three-bedroom house with a fenced back yard, updated kitchen and a finished basement.', 'Fenced yard, two-car driveway, washer/dryer hookups, finished basement'],
+    Duplex: (u) => [`Side-by-side duplex unit with its own entrance, ${u.beds} bedroom${u.beds > 1 ? 's' : ''} and a shared back yard.`, 'Private entrance, shared yard, off-street parking'],
+    Office: (u) => [`Office suite of ${u.sqft} sq ft with open workspace, a private office and a kitchenette.`, 'Kitchenette, conference room access, after-hours HVAC, fiber internet'],
+  };
+  for (const u of ctx.db.all("SELECT u.id, u.unit_number, u.beds, u.sqft, p.subtype FROM units u JOIN properties p ON p.id=u.property_id WHERE p.category<>'Association'")) {
+    const f = DESC[u.subtype];
+    if (f) { const [description, features] = f(u); ctx.db.update('units', u.id, { description, features }); }
+  }
+
+  // a vacant single-family home that has not been listed yet (shows on the Unlisted tab)
+  const linden = properties.save(ctx, { name: '18 Linden Lane', category: 'Residential', subtype: 'Single-Family', address1: '18 Linden Ln', city: 'Springfield', state: 'IL', zip: '62704', year_built: 1994, management_fee_pct: 9, manager_user_id: me, owner_id: oIds[2], description: 'Colonial-style house on a quiet cul-de-sac, five minutes from schools and shopping.', amenities: 'Cul-de-sac, mature trees, two-car garage' });
+  const lindenUnit = units.save(ctx, { property_id: linden, unit_number: '1', beds: 3, baths: 2.5, sqft: 1850, market_rent_cents: 215000, description: 'Three-bedroom, two-and-a-half-bath colonial with an attached two-car garage, eat-in kitchen, family room with fireplace and a large back deck.', features: 'Two-car garage, fireplace, back deck, central air, washer/dryer included' });
+
+  // free sample photos (Pexels licence), loaded lazily so they stay out of the main bundle
+  const { SAMPLE_PHOTOS } = await import('./sample-photos');
+  const photo = (k: string) => SAMPLE_PHOTOS.find((x) => x.key === k)!;
+  const attach = async (unitId: number, keys: string[]) => {
+    for (const k of keys) {
+      const ph = photo(k);
+      await files.upload(ctx, { title: ph.title, file_name: `${k}.jpg`, mime_type: 'image/jpeg', data_base64: ph.data_base64, category: 'Photo', entity_type: 'unit', entity_id: unitId, description: `${ph.credit} — ${ph.source}` });
+    }
+  };
+  await attach(allUnits[3].id, ['living', 'kitchen', 'bedroom']);
+  await attach(allUnits[11].id, ['living-empty', 'kitchen']);
+  await attach(allUnits[17].id, ['office']);
+  if (nu) await attach(nu.id, ['office']);
+  await attach(lindenUnit, ['house', 'room-empty']);
+
+  // bank feed: recent operating bank activity, mostly matched, a few left for review
+  const recentBank = ctx.db.all("SELECT t.id, t.date, t.type, t.reference, SUM(l.amount_cents) amt FROM transactions t JOIN transaction_lines l ON l.transaction_id=t.id WHERE t.is_void=0 AND l.gl_account_id=? GROUP BY t.id HAVING amt<>0 ORDER BY t.date DESC, t.id DESC LIMIT 6", [opBank]);
+  const feedLines = recentBank.map((r) => ({ date: addDays(r.date, 1), description: `${r.type.toUpperCase()}${r.reference ? ' ' + r.reference : ''}`, reference: r.reference ?? null, amount_cents: r.amt }));
+  feedLines.push({ date: addDays(t0, -2), description: 'MONTHLY SERVICE FEE', reference: null, amount_cents: -1500 });
+  feedLines.push({ date: addDays(t0, -1), description: 'INTEREST PAYMENT', reference: null, amount_cents: 312 });
+  bankFeed.importLines(ctx, { bank_account_id: opBank, lines: feedLines });
+  const feedRows = ctx.db.all('SELECT id FROM bank_transactions WHERE bank_account_id=? ORDER BY id', [opBank]);
+  recentBank.slice(2).forEach((r, i) => bankFeed.match(ctx, { id: feedRows[i + 2].id, transaction_id: r.id }));
 
   ctx.now = saveNow;
   return { properties: propIds.length + 1, units: allUnits.length + 8, leases: leaseIds.length };

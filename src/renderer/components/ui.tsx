@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { createPortal } from 'react-dom';
 import { Icon } from './Icon';
 import { onMutation } from '../api';
 import { fmtDate, fmtMoney, centsToInput, toCents } from '../../core/util';
@@ -259,9 +260,13 @@ export function toCSV(cols: Col[], rows: any[]) {
   return [head, ...body].join('\r\n');
 }
 
-export function DataTable<T extends Record<string, any>>({ columns, rows, onRowClick, rowClassName, search = true, exportName, pageSize = 50, toolbar, empty, totals, initialSort, selectable, selected, onSelect, rowKey = 'id' }: {
+export function DataTable<T extends Record<string, any>>({ columns, rows, onRowClick, rowClassName, search = true, exportName, pageSize = 50, toolbar, empty, totals, initialSort, selectable, selected, onSelect, rowKey = 'id', rowMenu, openLabel = 'Open', rowLabel }: {
   columns: Col<T>[]; rows: T[]; onRowClick?: (r: T) => void; rowClassName?: (r: T) => string; search?: boolean; exportName?: string; pageSize?: number; toolbar?: React.ReactNode; empty?: React.ReactNode; totals?: Record<string, React.ReactNode>; initialSort?: { key: string; dir: 1 | -1 };
   selectable?: boolean; selected?: Set<any>; onSelect?: (s: Set<any>) => void; rowKey?: string;
+  /** Extra ⋯ menu actions per row. Tables with onRowClick get an "Open" item automatically; pass false to hide the ⋯ column. */
+  rowMenu?: ((r: T) => RowAction[]) | false; openLabel?: string;
+  /** Names the row for screen readers, e.g. "Actions for Oakwood - 101". Defaults to the first column's value. */
+  rowLabel?: (r: T) => string;
 }) {
   const [q, setQ] = useState('');
   const [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | null>(initialSort ?? null);
@@ -289,6 +294,9 @@ export function DataTable<T extends Record<string, any>>({ columns, rows, onRowC
     a.click();
   };
   const allSel = selectable && view.length > 0 && view.every((r) => selected?.has(r[rowKey]));
+  const hasMenu = rowMenu !== false && !!(rowMenu || onRowClick);
+  const menuFor = (r: T): RowAction[] => [onRowClick && { label: openLabel, onClick: () => onRowClick(r) }, ...(rowMenu ? ['sep' as const, ...rowMenu(r)] : [])];
+  const nameOf = (r: T) => { if (rowLabel) return rowLabel(r); const c = columns[0]; const v = c ? cellValue(r, c) : ''; return `Actions for ${c?.type ? formatCell(v, c.type) : String(v ?? '')}`.trim(); };
   return (
     <div>
       {(search || exportName || toolbar) && (
@@ -314,6 +322,7 @@ export function DataTable<T extends Record<string, any>>({ columns, rows, onRowC
                   </th>
                 );
               })}
+              {hasMenu && <th className="col-menu"><span className="sr-only">Actions</span></th>}
             </tr>
           </thead>
           <tbody>
@@ -324,11 +333,12 @@ export function DataTable<T extends Record<string, any>>({ columns, rows, onRowC
                   const num = c.type === 'money' || c.type === 'number' || c.type === 'pct';
                   return <td key={c.key} className={`${num ? 'num' : ''} ${c.className || ''}`}>{c.render ? c.render(r) : formatCell(cellValue(r, c), c.type)}</td>;
                 })}
+                {hasMenu && <td className="col-menu"><RowMenu items={menuFor(r)} label={nameOf(r)} /></td>}
               </tr>
             ))}
           </tbody>
           {totals && filtered.length > 0 && (
-            <tfoot><tr>{selectable && <td />}{columns.map((c) => <td key={c.key} className={c.type === 'money' || c.type === 'number' ? 'num' : ''}>{totals[c.key] ?? ''}</td>)}</tr></tfoot>
+            <tfoot><tr>{selectable && <td />}{columns.map((c) => <td key={c.key} className={c.type === 'money' || c.type === 'number' ? 'num' : ''}>{totals[c.key] ?? ''}</td>)}{hasMenu && <td />}</tr></tfoot>
           )}
         </table>
       </div>
@@ -341,6 +351,66 @@ export function DataTable<T extends Record<string, any>>({ columns, rows, onRowC
         </div>
       )}
     </div>
+  );
+}
+
+
+// ---------------- row actions (⋯) ----------------
+
+/** One entry in a row's ⋯ menu. `'sep'` draws a divider; falsy entries are skipped so callers can use `cond && {...}`. */
+export type RowAction = { label: string; onClick?: () => void; to?: string; danger?: boolean; disabled?: boolean } | 'sep' | false | null | undefined;
+
+/** The round ⋯ button at the end of a table row. The menu is portalled so a scrolling table never clips it. */
+export function RowMenu({ items, label = 'Row actions' }: { items: RowAction[]; label?: string }) {
+  const list = items.filter(Boolean).filter((x, i, a) => !(x === 'sep' && (i === 0 || i === a.length - 1 || a[i - 1] === 'sep'))) as (Exclude<RowAction, false | null | undefined>)[];
+  const [pos, setPos] = useState<{ top: number; left: number; up: boolean } | null>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const nav = useNavigate();
+  const close = useCallback((focus = true) => { setPos(null); if (focus) btn.current?.focus(); }, []);
+  const openMenu = () => {
+    const r = btn.current!.getBoundingClientRect();
+    const h = Math.min(list.length * 38 + 12, 400);
+    const up = r.bottom + h + 8 > window.innerHeight && r.top - h - 8 > 0;
+    setPos({ top: up ? r.top - h - 4 : r.bottom + 4, left: Math.max(8, r.right - 220), up });
+  };
+  useEffect(() => {
+    if (!pos) return;
+    menu.current?.querySelector<HTMLElement>('[role="menuitem"]:not([disabled])')?.focus();
+    const down = (e: MouseEvent) => { if (!menu.current?.contains(e.target as Node) && !btn.current?.contains(e.target as Node)) close(false); };
+    const opened = performance.now();
+    // ignore the scroll that a click near the edge triggers while the menu opens
+    const away = () => { if (performance.now() - opened > 250) close(false); };
+    document.addEventListener('mousedown', down);
+    window.addEventListener('scroll', away, true);
+    window.addEventListener('resize', away);
+    return () => { document.removeEventListener('mousedown', down); window.removeEventListener('scroll', away, true); window.removeEventListener('resize', away); };
+  }, [pos, close]);
+  if (!list.length) return null;
+  const onKey = (e: React.KeyboardEvent) => {
+    const els = [...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])') ?? [])];
+    const i = els.indexOf(document.activeElement as HTMLElement);
+    if (e.key === 'Escape') { e.preventDefault(); close(); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); els[(i + 1) % els.length]?.focus(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); els[(i - 1 + els.length) % els.length]?.focus(); }
+    else if (e.key === 'Home') { e.preventDefault(); els[0]?.focus(); }
+    else if (e.key === 'End') { e.preventDefault(); els[els.length - 1]?.focus(); }
+    else if (e.key === 'Tab') close(false);
+  };
+  return (
+    <span className="row-menu" onClick={(e) => e.stopPropagation()}>
+      <button ref={btn} type="button" className="row-menu-btn" aria-label={label} aria-haspopup="menu" aria-expanded={!!pos} onClick={() => (pos ? close() : openMenu())}>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="5" cy="10" r="1.6" /><circle cx="10" cy="10" r="1.6" /><circle cx="15" cy="10" r="1.6" /></svg>
+      </button>
+      {pos && createPortal(
+        <div ref={menu} className="menu row-menu-pop" role="menu" aria-label={label} style={{ top: pos.top, left: pos.left }} onKeyDown={onKey}>
+          {list.map((it, i) => it === 'sep'
+            ? <div key={i} className="menu-sep" role="separator" />
+            : <button key={i} type="button" role="menuitem" disabled={it.disabled} className={it.danger ? 'danger' : ''} onClick={() => { close(false); if (it.to) nav(it.to); else it.onClick?.(); }}>{it.label}</button>)}
+        </div>,
+        document.body,
+      )}
+    </span>
   );
 }
 

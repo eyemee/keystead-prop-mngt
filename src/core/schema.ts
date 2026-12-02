@@ -1,6 +1,6 @@
 import type { DB } from './db';
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
@@ -108,6 +108,7 @@ CREATE TABLE IF NOT EXISTS leases (
   late_fee_exempt INTEGER DEFAULT 0,
   signed INTEGER DEFAULT 0,
   terms TEXT,
+  insurance_required INTEGER NOT NULL DEFAULT 0,
   created_at TEXT DEFAULT (datetime('now'))
 );
 
@@ -401,6 +402,35 @@ CREATE TABLE IF NOT EXISTS notes (
   body TEXT NOT NULL, user_id INTEGER,
   created_at TEXT DEFAULT (datetime('now'))
 );
+-- Renters insurance policies held by residents on a lease
+CREATE TABLE IF NOT EXISTS insurance_policies (
+  id INTEGER PRIMARY KEY,
+  lease_id INTEGER NOT NULL REFERENCES leases(id) ON DELETE CASCADE,
+  source TEXT NOT NULL DEFAULT 'Third party' CHECK (source IN ('MSI','Third party')),
+  provider TEXT, policy_number TEXT,
+  liability_cents INTEGER,
+  effective_date TEXT, expiration_date TEXT,
+  notes TEXT,
+  created_at TEXT DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS ix_policy_lease ON insurance_policies(lease_id);
+
+-- Bank feed: imported bank statement lines waiting to be matched to the ledger
+CREATE TABLE IF NOT EXISTS bank_transactions (
+  id INTEGER PRIMARY KEY,
+  bank_account_id INTEGER NOT NULL REFERENCES gl_accounts(id),
+  date TEXT NOT NULL,
+  description TEXT,
+  reference TEXT,
+  amount_cents INTEGER NOT NULL, -- positive = money in, negative = money out
+  status TEXT NOT NULL DEFAULT 'Unmatched' CHECK (status IN ('Unmatched','Matched','Excluded')),
+  transaction_id INTEGER REFERENCES transactions(id),
+  import_key TEXT,
+  created_at TEXT DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS ix_banktxn_status ON bank_transactions(bank_account_id, status);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_banktxn_import ON bank_transactions(bank_account_id, import_key);
+
 CREATE TABLE IF NOT EXISTS audit_log (
   id INTEGER PRIMARY KEY,
   user_id INTEGER, action TEXT, entity_type TEXT, entity_id INTEGER, detail TEXT,
@@ -412,6 +442,9 @@ export function migrate(db: DB) {
   db.exec('PRAGMA foreign_keys = ON;');
   db.exec(SCHEMA);
   const v = Number(db.value("SELECT value FROM meta WHERE key='schema_version'") ?? 0);
+  // v2: renters insurance flag on leases (tables above are created by CREATE IF NOT EXISTS)
+  const leaseCols = db.all<{ name: string }>('PRAGMA table_info(leases)').map((c) => c.name);
+  if (!leaseCols.includes('insurance_required')) db.exec('ALTER TABLE leases ADD COLUMN insurance_required INTEGER NOT NULL DEFAULT 0');
   if (v < SCHEMA_VERSION) {
     db.run("INSERT OR REPLACE INTO meta(key,value) VALUES('schema_version',?)", [String(SCHEMA_VERSION)]);
   }

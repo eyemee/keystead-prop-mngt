@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api';
+import { useRowActions } from '../components/row-actions';
 import { Async, Badge, Card, DataTable, Empty, KV, Money, PageHeader, Pills, Stat, StatusBadge, Tabs, useAction, useConfirm, useData, sumBy } from '../components/ui';
 import { EntitySelect } from '../components/forms';
 import { ContactModal, OwnerModal, PropertyModal, UnitModal } from '../components/modals';
@@ -12,6 +13,7 @@ import { ReportTable } from './reports';
 import { TransactionsTable } from './accounting';
 
 export function PropertiesList() {
+  const ra = useRowActions();
   const [cat, setCat] = useState('Rentals');
   const state = useData(() => api.properties.list({ category: cat === 'All' ? undefined : cat === 'Rentals' ? 'Rentals' : cat }), [cat]);
   const { open } = useSession();
@@ -22,7 +24,7 @@ export function PropertiesList() {
       <Card tight>
         <Async state={state}>
           {(rows) => (
-            <DataTable exportName="properties" rows={rows} onRowClick={(r) => nav(r.category === 'Association' ? `/associations/${r.id}` : `/rentals/properties/${r.id}`)}
+            <DataTable rowMenu={(r: any) => [r.category !== 'Association' && { label: 'Edit property', onClick: () => ra.open('property', { property: r }) }, { label: 'New work order', onClick: () => ra.open('workOrder', { defaults: { property_id: r.id } }) }, { label: 'New task', onClick: () => ra.open('task', { defaults: { property_id: r.id } }) }, r.category !== 'Association' && { label: 'Rent roll', to: `/reports/rent_roll?property_id=${r.id}` }]} exportName="properties" rows={rows} onRowClick={(r) => nav(r.category === 'Association' ? `/associations/${r.id}` : `/rentals/properties/${r.id}`)}
               toolbar={<Pills options={['Rentals', 'Residential', 'Commercial', 'All']} value={cat} onChange={setCat} />}
               columns={[
                 { key: 'name', label: 'Property', render: (r) => <><div style={{ fontWeight: 600 }}>{r.name}</div><div className="small muted">{[r.address1, r.city, r.state].filter(Boolean).join(', ')}</div></> },
@@ -113,11 +115,12 @@ export function PropertyDetail() {
 }
 
 function UnitsTable({ units }: { units: any[] }) {
+  const ra = useRowActions();
   const nav = useNavigate();
   const { open } = useSession();
   return (
     <Card title="Units" tight>
-      <DataTable rows={units} search={units.length > 8} onRowClick={(u) => nav(`/rentals/units/${u.id}`)} columns={[
+      <DataTable rowMenu={(u: any) => [!u.lease_id && { label: 'New lease', onClick: () => ra.open('lease', { unit_id: u.id, property_id: u.property_id }) }, !u.lease_id && { label: u.is_listed ? 'View listing' : 'List unit', to: `/leasing/listings/${u.id}${u.is_listed ? '' : '?view=Unlisted&edit=listing'}` }, u.lease_id && { label: 'Open lease', to: `/leases/${u.lease_id}` }, { label: 'New work order', onClick: () => ra.open('workOrder', { defaults: { property_id: u.property_id, unit_id: u.id } }) }]} rows={units} search={units.length > 8} onRowClick={(u) => nav(`/rentals/units/${u.id}`)} columns={[
         { key: 'unit_number', label: 'Unit', render: (u) => <b>{u.unit_number}</b> },
         { key: 'beds', label: 'Bed/Bath', value: (u) => `${u.beds ?? '—'} / ${u.baths ?? '—'}` },
         { key: 'sqft', label: 'Sq ft', type: 'number' },
@@ -179,7 +182,7 @@ export function UnitDetail() {
             sub={<>{d.currentLease ? <StatusBadge status="Occupied" /> : <StatusBadge status="Vacant" />} {d.listing?.is_published ? <Badge tone="brand">Listed</Badge> : null}</>}
             actions={<>
               {!d.currentLease && d.property.category !== 'Association' && <button className="btn primary" onClick={() => open('lease', { unit_id: id, property_id: d.property.id })}>Add lease</button>}
-              {!d.currentLease && d.property.category !== 'Association' && <Link className="btn" to={`/leasing/listings?unit=${id}`}>{d.listing?.is_published ? 'Edit listing' : 'List unit'}</Link>}
+              {!d.currentLease && d.property.category !== 'Association' && <Link className="btn" to={`/leasing/listings/${id}${d.listing?.is_published ? '' : '?view=Unlisted&edit=listing'}`}>{d.listing?.is_published ? 'Edit listing' : 'List unit'}</Link>}
               <button className="btn" onClick={() => open('workOrder', { defaults: { property_id: d.property.id, unit_id: id } })}>Work order</button>
               <button className="btn" onClick={() => setModal(true)}><Icon name="edit" size={16} /> Edit</button>
             </>} />
@@ -240,6 +243,7 @@ export function Outstanding() {
 }
 
 export function TenantsList() {
+  const ra = useRowActions();
   const [status, setStatus] = useState<'Current' | 'Future' | 'Past' | 'All'>('Current');
   const state = useData(() => api.tenants.list({ status }), [status]);
   const nav = useNavigate();
@@ -249,7 +253,7 @@ export function TenantsList() {
       <Card tight>
         <Async state={state}>
           {(rows) => (
-            <DataTable exportName="tenants" rows={rows} rowKey="lease_tenant_key" onRowClick={(r) => nav(`/rentals/tenants/${r.id}`)} toolbar={<Pills options={['Current', 'Future', 'Past', 'All']} value={status} onChange={(v) => setStatus(v as any)} />}
+            <DataTable rowMenu={(r: any) => [r.lease_id && { label: 'Open lease', to: `/leases/${r.lease_id}` }, r.lease_id && r.lease_status !== 'Past' && { label: 'Receive payment', onClick: () => ra.open('payment', { lease_id: r.lease_id }) }, r.lease_id && { label: 'Tenant statement', to: `/reports/tenant_ledger?lease_id=${r.lease_id}` }, { label: 'New task', onClick: () => ra.open('task', { defaults: { task_type: 'Resident request', requested_by_contact_id: r.id, property_id: r.property_id, unit_id: r.unit_id } }) }]} exportName="tenants" rows={rows} rowKey="lease_tenant_key" onRowClick={(r) => nav(`/rentals/tenants/${r.id}`)} toolbar={<Pills options={['Current', 'Future', 'Past', 'All']} value={status} onChange={(v) => setStatus(v as any)} />}
               columns={[
                 { key: 'name', label: 'Name', render: (r) => <b>{r.name}</b> },
                 { key: 'unit', label: 'Unit', value: (r) => `${r.property_name} - ${r.unit_number}` },
@@ -317,6 +321,7 @@ export function TenantDetail() {
 }
 
 export function OwnersList() {
+  const ra = useRowActions();
   const state = useData(() => api.owners.list({}), []);
   const { open } = useSession();
   const nav = useNavigate();
@@ -325,7 +330,7 @@ export function OwnersList() {
       <PageHeader title="Rental owners" actions={<button className="btn primary" onClick={() => open('owner')}><Icon name="plus" size={16} /> Add owner</button>} />
       <Card tight>
         <Async state={state}>
-          {(rows) => <DataTable exportName="rental-owners" rows={rows} onRowClick={(r) => nav(`/rentals/owners/${r.id}`)} columns={[{ key: 'name', label: 'Name', render: (r) => <b>{r.name}</b> }, { key: 'email', label: 'Email' }, { key: 'phone', label: 'Phone' }, { key: 'property_names', label: 'Properties' }, { key: 'management_agreement_end', label: 'Agreement ends', type: 'date' }]} />}
+          {(rows) => <DataTable rowMenu={(r: any) => [{ label: 'Edit owner', onClick: () => ra.open('owner', { owner: r }) }, { label: 'Owner distribution', onClick: () => ra.open('ownerDistribution', { defaults: { owner_id: r.id } }) }, { label: 'Owner contribution', onClick: () => ra.open('ownerContribution', { defaults: { owner_id: r.id } }) }, { label: 'Owner statement', to: `/reports/owner_statement?owner_id=${r.id}` }]} exportName="rental-owners" rows={rows} onRowClick={(r) => nav(`/rentals/owners/${r.id}`)} columns={[{ key: 'name', label: 'Name', render: (r) => <b>{r.name}</b> }, { key: 'email', label: 'Email' }, { key: 'phone', label: 'Phone' }, { key: 'property_names', label: 'Properties' }, { key: 'management_agreement_end', label: 'Agreement ends', type: 'date' }]} />}
         </Async>
       </Card>
     </>

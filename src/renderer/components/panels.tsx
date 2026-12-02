@@ -55,12 +55,11 @@ export function FilesPanel({ entity_type, entity_id, title = 'Files' }: { entity
   return (
     <Card title={title} tight actions={<button className="btn sm" disabled={busy} onClick={() => run(async () => { const n = await uploadFiles({ entity_type, entity_id }); if (n) return n; }, undefined)}><Icon name="upload" size={14} /> Upload</button>}>
       {files.data?.length === 0 ? <Empty icon="file" title="No files attached" /> : (
-        <DataTable search={false} rows={files.data || []} columns={[
+        <DataTable search={false} rows={files.data || []} rowMenu={(f: any) => [{ label: 'Open', onClick: () => run(() => openStoredFile(f.id)) }, 'sep', { label: 'Delete file', danger: true, onClick: async () => { if (await confirm(`Delete ${f.title}?`, { danger: true, ok: 'Delete' })) run(() => api.files.remove(f.id), 'File deleted'); } }]} columns={[
           { key: 'title', label: 'Title', render: (f) => <button className="btn link" onClick={() => run(() => openStoredFile(f.id))}>{f.title}</button> },
           { key: 'category', label: 'Category', render: (f) => <select value={f.category} onChange={(e) => run(() => api.files.update({ id: f.id, category: e.target.value }))}>{(settings.file_categories || ['Uncategorized']).map((c: string) => <option key={c}>{c}</option>)}</select> },
           { key: 'size_bytes', label: 'Size', render: (f) => fmtBytes(f.size_bytes) },
           { key: 'created_at', label: 'Uploaded', render: (f) => fmtDate(f.created_at) },
-          { key: 'x', label: '', sortable: false, render: (f) => <button className="icon-btn" title="Delete" onClick={async () => { if (await confirm(`Delete ${f.title}?`, { danger: true, ok: 'Delete' })) run(() => api.files.remove(f.id), 'File deleted'); }}><Icon name="trash" size={16} /></button> },
         ]} />
       )}
     </Card>

@@ -4,6 +4,7 @@ import { Async, Badge, Card, Empty, Money, Stat, StatusBadge, useData } from '..
 import { useSession } from '../session';
 import { fmtDate, fmtMoney } from '../../core/util';
 import { Icon } from '../components/Icon';
+import { AssociationBalancesWidget, BankFeedWidget, RecentActivityWidget, RentalApplicationsWidget, RentalListingsWidget, RentersInsuranceWidget, ViolationsWidget } from '../components/dashboard-widgets';
 
 export function Dashboard() {
   const state = useData(() => api.dashboard.summary(), []);
@@ -74,26 +75,24 @@ export function Dashboard() {
           </div>
 
           <div className="grid g3">
+            <RentersInsuranceWidget d={d.insurance} />
+            <RentalListingsWidget d={d.listingSummary} />
+            <RentalApplicationsWidget d={d.applicationTabs} today={d.today} />
+          </div>
+
+          <div className="grid g3">
+            <AssociationBalancesWidget d={d.associationBalances} />
+            <ViolationsWidget d={d.violations} today={d.today} />
+            <BankFeedWidget d={d.bankFeed} />
+          </div>
+
+          <div className="grid g3">
+            <RecentActivityWidget today={d.today} />
             <Card title="Work orders" actions={<Link to="/maintenance/work-orders" className="btn sm ghost">View all</Link>} tight>
               {d.workOrders.list.length === 0 ? <Empty icon="wrench" title="No open work orders" /> : (
                 <ul className="list">
                   {d.workOrders.list.slice(0, 6).map((w: any) => (
                     <li key={w.id}><div className="grow"><div className="title"><Link to={`/maintenance/work-orders/${w.id}`}>{w.title}</Link></div><div className="meta">{[w.property_name, w.unit_number].filter(Boolean).join(' - ')} · {w.vendor_name || 'No vendor'}{w.due_date ? ` · due ${fmtDate(w.due_date)}` : ''}</div></div>{w.is_overdue ? <Badge tone="danger">Overdue</Badge> : <StatusBadge status={w.status} />}</li>
-                  ))}
-                </ul>
-              )}
-            </Card>
-
-            <Card title="Rental applications" actions={<Link to="/leasing/applicants" className="btn sm ghost">Applicants</Link>} tight>
-              <div className="bucket-row" style={{ gridTemplateColumns: 'repeat(3,1fr)', borderBottom: '1px solid var(--border)' }}>
-                <Link to="/leasing/listings"><div className="n">{d.listings.vacant}</div><div className="l">Vacant units</div></Link>
-                <Link to="/leasing/listings"><div className="n">{d.listings.listed}</div><div className="l">Listed</div></Link>
-                <Link to="/leasing/listings"><div className={`n ${d.listings.unlisted ? 'warn-text' : ''}`}>{d.listings.unlisted}</div><div className="l">Not listed</div></Link>
-              </div>
-              {d.applications.list.length === 0 ? <Empty icon="users" title="No applications awaiting a decision" /> : (
-                <ul className="list">
-                  {d.applications.list.slice(0, 5).map((a: any) => (
-                    <li key={a.id}><div className="grow"><div className="title"><Link to={`/leasing/applicants/${a.id}`}>{a.name}</Link></div><div className="meta">{a.property_name ? `${a.property_name} - ${a.unit_number}` : 'No unit'} · applied {fmtDate(a.application_date)}</div></div><StatusBadge status={a.status} /></li>
                   ))}
                 </ul>
               )}
@@ -126,7 +125,6 @@ export function Dashboard() {
                   <li key={v.id}><Icon name="alert" size={16} className={v.insurance_expiration < d.today ? 'danger-text' : 'warn-text'} /><div className="grow"><div className="title"><Link to={`/maintenance/vendors/${v.id}`}>{v.name}</Link></div><div className="meta">Liability insurance {v.insurance_expiration < d.today ? 'expired' : 'expires'} {fmtDate(v.insurance_expiration)}</div></div></li>
                 ))}
                 <li><Icon name="megaphone" size={16} className="muted" /><div className="grow"><div className="title"><Link to="/communication/announcements">Active announcements</Link></div></div><Badge>{d.announcementsActive}</Badge></li>
-                <li><Icon name="community" size={16} className="muted" /><div className="grow"><div className="title"><Link to="/associations/violations">Open association violations</Link></div></div><Badge tone={d.violationsOpen ? 'warn' : undefined}>{d.violationsOpen}</Badge></li>
               </ul>
             </Card>
           </div>

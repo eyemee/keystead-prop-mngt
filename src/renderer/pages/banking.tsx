@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api';
+import { useRowActions } from '../components/row-actions';
 import { Async, Badge, Card, DataTable, DateInput, Empty, Field, Money, MoneyInput, PageHeader, Stat, StatusBadge, useAction, useData, sumBy } from '../components/ui';
 import { EntitySelect, FormModal } from '../components/forms';
 import { useSession } from '../session';
@@ -8,6 +9,7 @@ import { addMonths, fmtDate, fmtMoney, today } from '../../core/util';
 import { Icon } from '../components/Icon';
 
 export function BankAccounts() {
+  const ra = useRowActions();
   const state = useData(() => api.banking.accounts(), []);
   const und = useData(() => api.banking.undepositedFunds(), []);
   const { open } = useSession();
@@ -19,12 +21,13 @@ export function BankAccounts() {
         <Link className="btn primary" to="/accounting/banking/deposit">Record deposit</Link>
         <button className="btn" onClick={() => open('check')}>Write check</button>
         <button className="btn" onClick={() => open('transfer')}>Transfer</button>
+        <Link className="btn" to="/accounting/bank-feed">Bank feed</Link>
         <Link className="btn" to="/accounting/gl">Add bank account</Link>
       </>} />
       {und.data && und.data.length > 0 && <div className="alert info row"><Icon name="bank" /> <span>{und.data.length} payments totaling <b>{fmtMoney(sumBy(und.data, (x: any) => x.amount_cents))}</b> are in Undeposited Funds.</span><div className="spacer" /><Link className="btn sm primary" to="/accounting/banking/deposit">Deposit now</Link></div>}
       <Card tight>
         <Async state={state}>
-          {(rows) => <DataTable search={false} rows={rows} onRowClick={(r) => nav(`/accounting/banking/${r.id}`)} columns={[
+          {(rows) => <DataTable rowMenu={(r: any) => [{ label: 'Reconcile', onClick: () => setRec(r) }, { label: 'Record deposit', to: '/accounting/banking/deposit' }, { label: 'Write check', onClick: () => ra.open('check') }, { label: 'Bank feed', to: '/accounting/bank-feed' }]} search={false} rows={rows} onRowClick={(r) => nav(`/accounting/banking/${r.id}`)} columns={[
             { key: 'name', label: 'Account', render: (r) => <><b>{r.number} {r.name}</b><div className="small muted">{r.bank_name}{r.account_last4 ? ` ••${r.account_last4}` : ''} · {r.bank_account_type}</div></> },
             { key: 'last_reconciled', label: 'Last reconciled', type: 'date' },
             { key: 'uncleared_cents', label: 'Uncleared', type: 'money' },

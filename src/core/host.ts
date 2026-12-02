@@ -8,7 +8,7 @@ import { AppError } from './util';
 import { runDaily } from './services/engine';
 
 const ADMIN_ONLY = new Set(['users.save', 'settings.save', 'system.seedDemo', 'glAccounts.remove']);
-const ACCOUNTING_NS = new Set(['glAccounts', 'banking', 'bills', 'recurring', 'budgets', 'managementFees', 'ownerDraws', 'transactions']);
+const ACCOUNTING_NS = new Set(['glAccounts', 'banking', 'bills', 'recurring', 'budgets', 'managementFees', 'ownerDraws', 'transactions', 'bankFeed']);
 
 export interface HostOptions {
   SQL: SqlJsStatic;

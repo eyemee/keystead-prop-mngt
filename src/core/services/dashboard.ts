@@ -1,5 +1,5 @@
 import type { Ctx } from '../context';
-import { addDays, addMonths, daysBetween } from '../util';
+import { addDays, addMonths, assert, daysBetween } from '../util';
 import { todayOf, NAME_SQL, getSetting } from './common';
 import * as L from '../ledger';
 import { leaseLabel } from './rentals';
@@ -7,6 +7,7 @@ import { renewals } from './leasing';
 import { tasks, workOrders } from './maintenance';
 import { banking, bills } from './accounting';
 import { reports } from './reports';
+import { leaseInsuranceStatus } from './insurance';
 
 export const dashboard = {
   /** Everything the home dashboard needs in one round-trip. */
@@ -36,6 +37,58 @@ export const dashboard = {
     const announcementsActive = ctx.db.value<number>('SELECT COUNT(*) FROM announcements WHERE (expiration_date IS NULL OR expiration_date>=?)', [t]);
     const violationsOpen = ctx.db.value<number>("SELECT COUNT(*) FROM violations WHERE status NOT IN ('Closed','Resolved','Approved','Denied')");
 
+    // Renters insurance: one category per active lease
+    const ins = { msi: 0, third_party: 0, uninsured_required: 0, uninsured_not_required: 0, total: 0 };
+    for (const r of leaseInsuranceStatus(ctx, t)) {
+      ins.total++;
+      if (r.category === 'MSI') ins.msi++;
+      else if (r.category === 'Third party') ins.third_party++;
+      else if (r.category === 'Uninsured required') ins.uninsured_required++;
+      else ins.uninsured_not_required++;
+    }
+
+    // Rental listings: occupancy (active lease) x listed (published listing)
+    const lst = ctx.db.get<Record<string, number>>(
+      `SELECT COUNT(*) total,
+         SUM(CASE WHEN NOT occ AND NOT listed THEN 1 ELSE 0 END) vacant_unlisted,
+         SUM(CASE WHEN NOT occ AND listed THEN 1 ELSE 0 END) vacant_listed,
+         SUM(CASE WHEN occ AND NOT listed THEN 1 ELSE 0 END) occupied_unlisted,
+         SUM(CASE WHEN occ AND listed THEN 1 ELSE 0 END) occupied_listed
+       FROM (SELECT u.id,
+               EXISTS(SELECT 1 FROM leases l WHERE l.unit_id=u.id AND l.status='Active') occ,
+               EXISTS(SELECT 1 FROM listings li WHERE li.unit_id=u.id AND li.is_published=1) listed
+             FROM units u JOIN properties p ON p.id=u.property_id WHERE u.is_active=1 AND p.is_active=1 AND p.category<>'Association')`,
+    );
+
+    // Rental applications received in the last 30 days, by status
+    const since = addDays(t, -30);
+    const appRows = ctx.db.all(
+      `SELECT a.id, a.status, COALESCE(a.application_date, substr(a.created_at,1,10)) application_date, ${NAME_SQL('c')} name, u.unit_number, pr.name property_name
+       FROM applicants a JOIN contacts c ON c.id=a.contact_id LEFT JOIN units u ON u.id=a.unit_id LEFT JOIN properties pr ON pr.id=u.property_id
+       WHERE a.status IN ('New','Undecided','Approved') AND COALESCE(a.application_date, substr(a.created_at,1,10))>=?
+       ORDER BY 3 DESC, a.id DESC`,
+      [since],
+    );
+    const appTab = (st: string) => { const all = appRows.filter((a) => a.status === st); return { count: all.length, list: all.slice(0, 5) }; };
+
+    // Association owner balances
+    const assoc = reports.run(ctx, { id: 'association_balances', params: { as_of: t } });
+
+    // Association violations (architectural requests excluded)
+    const unresolved = ctx.db.all(
+      `SELECT v.id, v.title, v.status, v.due_date, v.reported_date, pr.name property_name, u.unit_number
+       FROM violations v JOIN properties pr ON pr.id=v.property_id LEFT JOIN units u ON u.id=v.unit_id
+       WHERE v.kind='Violation' AND v.status NOT IN ('Resolved','Closed')
+       ORDER BY COALESCE(v.reported_date, v.created_at), v.id`,
+    );
+    const overdueViolations = unresolved.filter((v) => v.due_date && v.due_date < t);
+
+    // Bank feed: unmatched imported lines
+    const unmatched = ctx.db.all(
+      `SELECT b.id, b.date, b.description, b.reference, b.amount_cents, a.name bank_account_name
+       FROM bank_transactions b JOIN gl_accounts a ON a.id=b.bank_account_id WHERE b.status='Unmatched' ORDER BY b.date DESC, b.id DESC`,
+    );
+
     return {
       today: t,
       company: getSetting(ctx, 'company_name', ''),
@@ -53,7 +106,60 @@ export const dashboard = {
       collections: { charged: chargedMtd, collected: collectedMtd },
       announcementsActive,
       violationsOpen,
+      insurance: ins,
+      listingSummary: {
+        total: lst?.total ?? 0,
+        vacant_unlisted: lst?.vacant_unlisted ?? 0, vacant_listed: lst?.vacant_listed ?? 0,
+        occupied_unlisted: lst?.occupied_unlisted ?? 0, occupied_listed: lst?.occupied_listed ?? 0,
+      },
+      applicationTabs: { New: appTab('New'), Undecided: appTab('Undecided'), Approved: appTab('Approved') },
+      associationBalances: { total: assoc.totals?.total ?? 0, count: assoc.rows.length, top: assoc.rows.slice(0, 5) },
+      violations: { unresolved: unresolved.slice(0, 5), unresolvedCount: unresolved.length, overdue: overdueViolations.slice(0, 5), overdueCount: overdueViolations.length },
+      bankFeed: { count: unmatched.length, total: unmatched.reduce((s, b) => s + b.amount_cents, 0), list: unmatched.slice(0, 5) },
     };
+  },
+
+  /**
+   * Recent activity across the account between two dates (inclusive), newest first.
+   * Loaded on demand from the dashboard.
+   */
+  listActivity(ctx: Ctx, p: { from?: string; to?: string } = {}) {
+    const to = p.to || todayOf(ctx);
+    const from = p.from || addDays(to, -6);
+    assert(from <= to, 'The start date must be on or before the end date');
+    type Ev = { at: string; kind: string; title: string; detail: string; link: string; amount_cents?: number };
+    const out: Ev[] = [];
+    const range = [from, to];
+    ctx.db.all(
+      `SELECT id, type, date, reference, memo, total_cents, lease_id, ownership_account_id FROM transactions
+       WHERE is_void=0 AND type NOT IN ('Charge','Management fee') AND date BETWEEN ? AND ? ORDER BY date DESC, id DESC LIMIT 150`, range,
+    ).forEach((r) => out.push({
+      at: r.date, kind: r.type,
+      title: r.lease_id ? leaseLabel(ctx, r.lease_id) : r.memo || r.type,
+      detail: [r.type, r.reference ? `#${r.reference}` : null].filter(Boolean).join(' '),
+      link: r.lease_id ? `/leases/${r.lease_id}` : r.ownership_account_id ? `/associations/accounts/${r.ownership_account_id}` : `/accounting/transactions/${r.id}`,
+      amount_cents: r.total_cents,
+    }));
+    ctx.db.all(
+      `SELECT a.id, COALESCE(a.application_date, substr(a.created_at,1,10)) d, ${NAME_SQL('c')} name FROM applicants a JOIN contacts c ON c.id=a.contact_id
+       WHERE COALESCE(a.application_date, substr(a.created_at,1,10)) BETWEEN ? AND ?`, range,
+    ).forEach((r) => out.push({ at: r.d, kind: 'Application', title: r.name, detail: 'Rental application received', link: `/leasing/applicants/${r.id}` }));
+    ctx.db.all('SELECT id, subject, created_at, task_type FROM tasks WHERE substr(created_at,1,10) BETWEEN ? AND ?', range)
+      .forEach((r) => out.push({ at: r.created_at, kind: 'Task', title: r.subject, detail: `${r.task_type} created`, link: `/tasks/${r.id}` }));
+    ctx.db.all('SELECT id, title, created_at, status FROM work_orders WHERE substr(created_at,1,10) BETWEEN ? AND ?', range)
+      .forEach((r) => out.push({ at: r.created_at, kind: 'Work order', title: r.title, detail: `Work order · ${r.status}`, link: `/maintenance/work-orders/${r.id}` }));
+    ctx.db.all('SELECT id, title, COALESCE(reported_date, substr(created_at,1,10)) d, kind FROM violations WHERE COALESCE(reported_date, substr(created_at,1,10)) BETWEEN ? AND ?', range)
+      .forEach((r) => out.push({ at: r.d, kind: r.kind, title: r.title, detail: `${r.kind} reported`, link: r.kind === 'Violation' ? '/associations/violations' : '/associations/architectural' }));
+    const channelLink: Record<string, string> = { Email: '/communication/email', Letter: '/communication/letters', Text: '/communication/texts', Phone: '/communication/phone' };
+    ctx.db.all('SELECT id, channel, subject, recipient_name, sent_at, direction FROM messages WHERE substr(sent_at,1,10) BETWEEN ? AND ?', range)
+      .forEach((r) => {
+        const who = `${r.channel} ${r.direction === 'Incoming' ? 'from' : 'to'} ${r.recipient_name || 'contact'}`;
+        out.push({ at: r.sent_at, kind: r.channel, title: r.subject || who, detail: who, link: channelLink[r.channel] ?? '/communication/email' });
+      });
+    ctx.db.all('SELECT id, lease_id, source, provider, created_at FROM insurance_policies WHERE substr(created_at,1,10) BETWEEN ? AND ?', range)
+      .forEach((r) => out.push({ at: r.created_at, kind: 'Insurance', title: leaseLabel(ctx, r.lease_id), detail: `${r.source} renters insurance policy added${r.provider ? ` (${r.provider})` : ''}`, link: `/leases/${r.lease_id}` }));
+    out.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+    return { from, to, items: out.slice(0, 200), total: out.length };
   },
 
   search(ctx: Ctx, q: string) {

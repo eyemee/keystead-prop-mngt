@@ -21,13 +21,16 @@ import { FilesPage } from './pages/files';
 import { ReportsPage, ReportView } from './pages/reports';
 import { AnalyticsPage } from './pages/analytics';
 import { SettingsPage } from './pages/settings';
+import { InsuranceList } from './pages/insurance';
+import { BankFeed } from './pages/bankfeed';
+import { Listings, ListingDetail } from './pages/listings';
 
 interface NavSection { id: string; label: string; icon: string; to?: string; items?: { to: string; label: string }[] }
 export const NAV: NavSection[] = [
   { id: 'dashboard', label: 'Dashboard', icon: 'home', to: '/' },
   { id: 'rentals', label: 'Rentals', icon: 'building', items: [
     { to: '/rentals/properties', label: 'Properties' }, { to: '/rentals/rent-roll', label: 'Rent roll' }, { to: '/rentals/tenants', label: 'Tenants' },
-    { to: '/rentals/owners', label: 'Rental owners' }, { to: '/rentals/outstanding', label: 'Outstanding balances' }, { to: '/rentals/leases', label: 'Leases' },
+    { to: '/rentals/owners', label: 'Rental owners' }, { to: '/rentals/outstanding', label: 'Outstanding balances' }, { to: '/rentals/leases', label: 'Leases' }, { to: '/rentals/insurance', label: 'Renters insurance' },
   ] },
   { id: 'leasing', label: 'Leasing', icon: 'key', items: [
     { to: '/leasing/listings', label: 'Listings' }, { to: '/leasing/applicants', label: 'Applicants' }, { to: '/leasing/drafts', label: 'Draft leases' }, { to: '/leasing/renewals', label: 'Lease renewals' },
@@ -37,7 +40,7 @@ export const NAV: NavSection[] = [
     { to: '/associations/outstanding', label: 'Outstanding balances' }, { to: '/associations/violations', label: 'Violations' }, { to: '/associations/architectural', label: 'Architectural requests' },
   ] },
   { id: 'accounting', label: 'Accounting', icon: 'calculator', items: [
-    { to: '/accounting/financials', label: 'Financials' }, { to: '/accounting/banking', label: 'Banking' }, { to: '/accounting/bills', label: 'Bills' },
+    { to: '/accounting/financials', label: 'Financials' }, { to: '/accounting/banking', label: 'Banking' }, { to: '/accounting/bank-feed', label: 'Bank feed' }, { to: '/accounting/bills', label: 'Bills' },
     { to: '/accounting/transactions', label: 'General ledger' }, { to: '/accounting/gl', label: 'Chart of accounts' }, { to: '/accounting/recurring', label: 'Recurring transactions' },
     { to: '/accounting/budgets', label: 'Budgets' }, { to: '/accounting/management-fees', label: 'Management fees' }, { to: '/accounting/owner-draws', label: 'Owner draws' },
   ] },
@@ -119,8 +122,10 @@ function Shell({ user, onLogout }: { user: SessionUser; onLogout: () => void }) 
               <Route path="/rentals/owners/:id" element={<Rentals.OwnerDetail />} />
               <Route path="/rentals/outstanding" element={<Rentals.Outstanding />} />
               <Route path="/rentals/leases" element={<Leases.LeasesList />} />
+              <Route path="/rentals/insurance" element={<InsuranceList />} />
               <Route path="/leases/:id" element={<Leases.LeaseDetail />} />
-              <Route path="/leasing/listings" element={<Leasing.Listings />} />
+              <Route path="/leasing/listings" element={<Listings />} />
+              <Route path="/leasing/listings/:unitId" element={<ListingDetail />} />
               <Route path="/leasing/applicants" element={<Leasing.Applicants />} />
               <Route path="/leasing/applicants/:id" element={<Leasing.ApplicantDetail />} />
               <Route path="/leasing/drafts" element={<Leasing.DraftLeases />} />
@@ -147,6 +152,7 @@ function Shell({ user, onLogout }: { user: SessionUser; onLogout: () => void }) 
               <Route path="/accounting/management-fees" element={<Acct.ManagementFees />} />
               <Route path="/accounting/owner-draws" element={<Acct.OwnerDraws />} />
               <Route path="/accounting/banking" element={<Banking.BankAccounts />} />
+              <Route path="/accounting/bank-feed" element={<BankFeed />} />
               <Route path="/accounting/banking/deposit" element={<Banking.MakeDeposit />} />
               <Route path="/accounting/banking/:id" element={<Banking.BankRegister />} />
               <Route path="/accounting/reconcile/:id" element={<Banking.Reconcile />} />

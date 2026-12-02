@@ -12,6 +12,8 @@ import { announcements, templates, messages } from './services/communication';
 import { files, notes } from './services/files';
 import { reports } from './services/reports';
 import { dashboard } from './services/dashboard';
+import { insurance } from './services/insurance';
+import { bankFeed } from './services/bankfeed';
 import { runDaily } from './services/engine';
 import { seedDemo } from './seed';
 import { assert } from './util';
@@ -41,7 +43,8 @@ export const services = {
   properties, units, owners, tenants, leases,
   listings, applicants, renewals,
   ownershipAccounts, associationOwners, violations,
-  glAccounts, transactions, banking, bills, recurring, budgets, managementFees, ownerDraws,
+  glAccounts, transactions, banking, bankFeed, bills, recurring, budgets, managementFees, ownerDraws,
+  insurance,
   vendors, workOrders, tasks, inspections,
   announcements, templates, messages,
   files, notes, reports, dashboard,

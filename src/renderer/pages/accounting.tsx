@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
+import { useRowActions } from '../components/row-actions';
 import { Async, Badge, Card, DataTable, DateInput, Empty, Field, KV, Money, MoneyInput, PageHeader, Pills, Select, Stat, StatusBadge, useAction, useConfirm, useData, sumBy } from '../components/ui';
 import { EntitySelect, FormModal, PAYMENT_METHODS } from '../components/forms';
 import { BillModal, RecurringModal } from '../components/modals';
@@ -105,11 +106,12 @@ export function AccountRegister() {
 }
 
 export function TransactionsTable({ filter }: { filter: any }) {
+  const ra = useRowActions();
   const state = useData(() => api.transactions.list(filter), [JSON.stringify(filter)]);
   const nav = useNavigate();
   return (
     <Async state={state}>
-      {(rows) => <DataTable exportName="transactions" rows={rows} onRowClick={(r) => nav(`/accounting/transactions/${r.id}`)} rowClassName={(r) => (r.is_void ? 'void' : '')} columns={[
+      {(rows) => <DataTable rowMenu={(r: any) => [!r.is_void && { label: 'Void transaction', danger: true, onClick: () => ra.ask('Void this transaction? A voided transaction stays in the books with zero effect and cannot be edited.', () => api.transactions.void(r.id), 'Transaction voided', 'Void') }]} exportName="transactions" rows={rows} onRowClick={(r) => nav(`/accounting/transactions/${r.id}`)} rowClassName={(r) => (r.is_void ? 'void' : '')} columns={[
         { key: 'date', label: 'Date', type: 'date' }, { key: 'type', label: 'Type' }, { key: 'reference', label: 'Ref' },
         { key: 'party', label: 'Name' }, { key: 'property_names', label: 'Property' }, { key: 'memo', label: 'Memo' },
         { key: 'total_cents', label: 'Amount', type: 'money' },
@@ -205,6 +207,7 @@ export function TransactionDetail() {
 }
 
 export function BillsList() {
+  const ra = useRowActions();
   const [sp] = useSearchParams();
   const [status, setStatus] = useState<any>(sp.get('status') || 'Unpaid');
   const state = useData(() => api.bills.list({ status }), [status]);
@@ -215,7 +218,7 @@ export function BillsList() {
       <PageHeader title="Bills" sub="Accounts payable" actions={<><button className="btn primary" onClick={() => open('bill')}><Icon name="plus" size={16} /> Enter bill</button><Link className="btn" to="/accounting/bills/pay">Pay bills</Link><Link className="btn" to="/accounting/recurring">Recurring bills</Link></>} />
       <Card tight>
         <Async state={state}>
-          {(rows) => <DataTable exportName="bills" rows={rows} onRowClick={(r) => nav(`/accounting/bills/${r.id}`)} toolbar={<Pills options={['Unpaid', 'Overdue', 'Paid', 'All']} value={status} onChange={setStatus} />} totals={{ vendor_name: 'Total', total_cents: fmtMoney(sumBy(rows, (r: any) => r.total_cents)), remaining_cents: fmtMoney(sumBy(rows, (r: any) => r.remaining_cents)) }} columns={[
+          {(rows) => <DataTable rowMenu={(r: any) => [r.status !== 'Paid' && { label: 'Pay bills', to: '/accounting/bills/pay' }, !r.is_void && r.status !== 'Paid' && { label: 'Void bill', danger: true, onClick: () => ra.ask('Void this bill?', () => api.transactions.void(r.id), 'Bill voided', 'Void') }]} exportName="bills" rows={rows} onRowClick={(r) => nav(`/accounting/bills/${r.id}`)} toolbar={<Pills options={['Unpaid', 'Overdue', 'Paid', 'All']} value={status} onChange={setStatus} />} totals={{ vendor_name: 'Total', total_cents: fmtMoney(sumBy(rows, (r: any) => r.total_cents)), remaining_cents: fmtMoney(sumBy(rows, (r: any) => r.remaining_cents)) }} columns={[
             { key: 'due_date', label: 'Due', type: 'date' }, { key: 'date', label: 'Bill date', type: 'date' }, { key: 'vendor_name', label: 'Vendor' }, { key: 'reference', label: 'Ref' },
             { key: 'property_names', label: 'Property' }, { key: 'memo', label: 'Memo' }, { key: 'status', label: 'Status', render: (r) => <StatusBadge status={r.status} /> },
             { key: 'total_cents', label: 'Amount', type: 'money' }, { key: 'remaining_cents', label: 'Remaining', type: 'money' },
@@ -267,6 +270,7 @@ export function PayBills() {
 }
 
 export function Recurring() {
+  const ra = useRowActions();
   const [kind, setKind] = useState('All');
   const state = useData(() => api.recurring.list({ kind: kind === 'All' ? undefined : kind }), [kind]);
   const [edit, setEdit] = useState<any>(null);
@@ -281,7 +285,7 @@ export function Recurring() {
       </>} />
       <Card tight>
         <Async state={state}>
-          {(rows) => <DataTable exportName="recurring" rows={rows} onRowClick={(r) => setEdit(r)} toolbar={<Pills options={['All', 'Charge', 'Credit', 'Bill']} value={kind} onChange={setKind} />} columns={[
+          {(rows) => <DataTable rowMenu={(r: any) => [r.is_active && { label: 'Stop recurring', danger: true, onClick: () => ra.ask('Stop this recurring item? Nothing already posted changes.', () => api.recurring.remove(r.id), 'Stopped', 'Stop') }]} openLabel="Edit" exportName="recurring" rows={rows} onRowClick={(r) => setEdit(r)} toolbar={<Pills options={['All', 'Charge', 'Credit', 'Bill']} value={kind} onChange={setKind} />} columns={[
             { key: 'kind', label: 'Type' }, { key: 'party', label: 'Lease / vendor' }, { key: 'memo', label: 'Memo' }, { key: 'gl_name', label: 'Account' },
             { key: 'frequency', label: 'Frequency' }, { key: 'next_date', label: 'Next date', type: 'date' }, { key: 'end_date', label: 'End', type: 'date' }, { key: 'amount_cents', label: 'Amount', type: 'money' },
             { key: 'x', label: '', sortable: false, render: (r) => <button className="icon-btn" onClick={async (e) => { e.stopPropagation(); if (await confirm('Stop this recurring transaction?', { danger: true, ok: 'Stop' })) run(() => api.recurring.remove(r.id), 'Stopped'); }}><Icon name="trash" size={16} /></button> },
@@ -294,6 +298,7 @@ export function Recurring() {
 }
 
 export function Budgets() {
+  const ra = useRowActions();
   const state = useData(() => api.budgets.list(), []);
   const [add, setAdd] = useState(false);
   const nav = useNavigate();
@@ -302,7 +307,7 @@ export function Budgets() {
       <PageHeader title="Budgets" actions={<button className="btn primary" onClick={() => setAdd(true)}><Icon name="plus" size={16} /> New budget</button>} />
       <Card tight>
         <Async state={state}>
-          {(rows) => <DataTable rows={rows} onRowClick={(r) => nav(`/accounting/budgets/${r.id}`)} empty={<Empty icon="chart" title="No budgets yet" />} columns={[{ key: 'name', label: 'Budget' }, { key: 'property_name', label: 'Property', value: (r) => r.property_name || 'All properties' }, { key: 'fiscal_year', label: 'Year' }, { key: 'total_cents', label: 'Budgeted total', type: 'money' }]} />}
+          {(rows) => <DataTable rowMenu={(r: any) => [{ label: 'Budget vs. actual', to: `/reports/budget_vs_actual?budget_id=${r.id}` }, 'sep', { label: 'Delete budget', danger: true, onClick: () => ra.ask(`Delete the budget "${r.name}"?`, () => api.budgets.remove(r.id), 'Budget deleted') }]} rows={rows} onRowClick={(r) => nav(`/accounting/budgets/${r.id}`)} empty={<Empty icon="chart" title="No budgets yet" />} columns={[{ key: 'name', label: 'Budget' }, { key: 'property_name', label: 'Property', value: (r) => r.property_name || 'All properties' }, { key: 'fiscal_year', label: 'Year' }, { key: 'total_cents', label: 'Budgeted total', type: 'money' }]} />}
         </Async>
       </Card>
       {add && <FormModal title="New budget" onClose={() => setAdd(false)} initial={{ fiscal_year: Number(today().slice(0, 4)) }} fields={[{ name: 'name', label: 'Name', required: true, span: 2 }, { name: 'property_id', label: 'Property', type: 'property', placeholder: 'All properties' }, { name: 'fiscal_year', label: 'Fiscal year', type: 'number', required: true }]} onSubmit={async (v) => { const id = await api.budgets.save(v); nav(`/accounting/budgets/${id}`); }} />}
